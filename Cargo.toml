@@ -1,0 +1,58 @@
+[package]
+name = "slob-boy"
+version = "1.0.0"
+edition = "2021"
+authors = ["Slob Boy contributors"]
+description = "Slob Boy — retro image and video dithering studio"
+license = "MIT"
+readme = "README.md"
+default-run = "slob-boy"
+
+[[bin]]
+name = "slob-boy"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.38"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+rfd = "0.18"
+arboard = { version = "3.7", default-features = false, features = ["image-data"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+ureq = "3"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+lzma-rs = "0.3"
+tar = "0.4"
+webp = { version = "0.3", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+winit = "0.30"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 2
+
+# Installers are made with cargo-packager (see .github/workflows/release.yml).
+[package.metadata.packager]
+product-name = "Slob Boy"
+identifier = "app.slobboy.desktop"
+category = "GraphicsAndDesign"
+publisher = "Slob Boy"
+short-description = "Retro image and video dithering studio"
+long-description = "Slob Boy turns images, GIFs and videos into retro dithered art with 73 dither styles, halftone, 44 palettes and an effects pipeline."
+icons = ["assets/icon/32x32.png", "assets/icon/128x128.png", "assets/icon/256x256.png", "assets/icon/icon.png", "assets/icon/icon.ico"]
+
+[package.metadata.packager.macos]
+minimum-system-version = "11.0"
+
+[package.metadata.packager.deb]
+section = "graphics"

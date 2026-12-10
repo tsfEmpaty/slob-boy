@@ -1,0 +1,6 @@
+/target
+/dist
+/shots
+/upload
+*.log
+.DS_Store
