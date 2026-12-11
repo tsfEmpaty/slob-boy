@@ -28,11 +28,11 @@ jobs:
           - name: macOS (Apple Silicon)
             os: macos-latest
             target: aarch64-apple-darwin
-            formats: dmg
+            formats: app
           - name: macOS (Intel)
             os: macos-latest
             target: x86_64-apple-darwin
-            formats: dmg
+            formats: app
           - name: Linux (x64)
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
@@ -69,6 +69,20 @@ jobs:
 
       - name: Package installers
         run: cargo packager --release --target ${{ matrix.target }} --formats ${{ matrix.formats }} --out-dir dist/${{ matrix.target }}
+
+      # Without an Apple Developer ID the app is signed ad hoc: macOS then offers
+      # "Open Anyway" instead of reporting the download as damaged.
+      - name: Sign the app and build the disk image (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          out="dist/${{ matrix.target }}"
+          app=$(find "$out" -maxdepth 1 -name '*.app' -print -quit)
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          stage=$(mktemp -d)
+          cp -R "$app" "$stage/"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname "Slob Boy" -srcfolder "$stage" -ov -format UDZO "$out/Slob Boy.dmg"
 
       - name: Name files by platform
         shell: bash
