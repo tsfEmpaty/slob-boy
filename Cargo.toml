@@ -47,7 +47,7 @@ product-name = "Slob Boy"
 identifier = "app.slobboy.desktop"
 category = "GraphicsAndDesign"
 publisher = "Slob Boy"
-short-description = "Retro image and video dithering studio"
+description = "Retro image and video dithering studio"
 long-description = "Slob Boy turns images, GIFs and videos into retro dithered art with 73 dither styles, halftone, 44 palettes and an effects pipeline."
 icons = ["assets/icon/32x32.png", "assets/icon/128x128.png", "assets/icon/256x256.png", "assets/icon/icon.png", "assets/icon/icon.ico"]
 
