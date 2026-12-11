@@ -1831,15 +1831,15 @@ impl SlobApp {
             let n = d.colors.len();
             let depth = d.color_depth.min(n);
             let mut edited = false;
-            for i in 0..n {
+            for (i, color) in d.colors.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
                     let dim = i >= depth;
-                    let mut c = d.colors[i];
+                    let mut c = *color;
                     if ui.color_edit_button_srgb(&mut c).changed() {
-                        d.colors[i] = c;
+                        *color = c;
                         edited = true;
                     }
-                    let mut hex = crate::util::hex(d.colors[i]);
+                    let mut hex = crate::util::hex(*color);
                     let r = ui.add(egui::TextEdit::singleline(&mut hex).desired_width(76.0).text_color(if dim {
                         t.text_faint
                     } else {
@@ -1847,7 +1847,7 @@ impl SlobApp {
                     }));
                     if r.changed() {
                         if let Some(c) = crate::util::parse_hex(&hex) {
-                            d.colors[i] = c;
+                            *color = c;
                             edited = true;
                         }
                     }
