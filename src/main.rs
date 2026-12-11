@@ -1,0 +1,113 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! Slob Boy — retro image and video dithering studio.
+
+mod algorithms;
+mod app;
+mod dither;
+mod effects;
+mod jsnum;
+mod media;
+mod modals;
+mod palette;
+mod palettes_data;
+mod pipeline;
+mod settings;
+mod theme;
+mod timeline;
+mod ui;
+mod util;
+mod video;
+mod widgets;
+mod worker;
+
+#[cfg(test)]
+mod tests;
+
+use eframe::egui;
+use std::path::PathBuf;
+
+fn app_icon() -> egui::IconData {
+    let bytes = include_bytes!("../assets/icon/icon.png");
+    match image::load_from_memory(bytes) {
+        Ok(img) => {
+            let img = img.to_rgba8();
+            let (w, h) = img.dimensions();
+            egui::IconData { rgba: img.into_raw(), width: w, height: h }
+        }
+        Err(_) => egui::IconData::default(),
+    }
+}
+
+fn main() -> eframe::Result {
+    let args: Vec<String> = std::env::args().collect();
+    let mut screenshot: Option<PathBuf> = None;
+    let mut open: Option<PathBuf> = None;
+    let mut style: Option<String> = None;
+    let mut palette: Option<String> = None;
+    let mut i = 1;
+    while i < args.len() {
+        if args[i] == "--screenshot" && i + 1 < args.len() {
+            screenshot = Some(PathBuf::from(&args[i + 1]));
+            i += 2;
+            continue;
+        }
+        if args[i] == "--style" && i + 1 < args.len() {
+            style = Some(args[i + 1].clone());
+            i += 2;
+            continue;
+        }
+        if args[i] == "--palette" && i + 1 < args.len() {
+            palette = Some(args[i + 1].clone());
+            i += 2;
+            continue;
+        }
+        if !args[i].starts_with("--") {
+            open = Some(PathBuf::from(&args[i]));
+        }
+        i += 1;
+    }
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(app::APP_NAME)
+        .with_app_id("slob-boy")
+        .with_inner_size([1400.0, 900.0])
+        .with_min_inner_size([1000.0, 600.0])
+        .with_drag_and_drop(true)
+        .with_icon(app_icon());
+    if screenshot.is_some() {
+        // never steal focus from the person while a check runs
+        viewport = viewport.with_active(false);
+        #[cfg(windows)]
+        {
+            viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);
+        }
+    }
+
+    #[allow(unused_mut)]
+    let mut options = eframe::NativeOptions { viewport, dithering: false, ..Default::default() };
+    #[cfg(target_os = "macos")]
+    if screenshot.is_some() {
+        options.event_loop_builder = Some(Box::new(|builder| {
+            use winit::platform::macos::EventLoopBuilderExtMacOS;
+            builder.with_activate_ignoring_other_apps(false);
+        }));
+    }
+
+    eframe::run_native(
+        app::APP_NAME,
+        options,
+        Box::new(move |cc| {
+            let mut a = app::SlobApp::new(cc, screenshot);
+            if let Some(p) = open {
+                a.open_path(&cc.egui_ctx, &p);
+            }
+            if let Some(s) = style {
+                a.apply_style_arg(&s);
+            }
+            if let Some(p) = palette {
+                a.apply_palette_arg(&p);
+            }
+            Ok(Box::new(a))
+        }),
+    )
+}
