@@ -1,0 +1,110 @@
+name: Release
+
+# Push a tag like v1.0.0 (or run it by hand) to build installers for
+# Windows, macOS and Linux and attach them to a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows (x64)
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            formats: nsis
+          - name: macOS (Apple Silicon)
+            os: macos-latest
+            target: aarch64-apple-darwin
+            formats: dmg
+          - name: macOS (Intel)
+            os: macos-latest
+            target: x86_64-apple-darwin
+            formats: dmg
+          - name: Linux (x64)
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            formats: deb,appimage
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libgl1-mesa-dev libfuse2 \
+            libgtk-3-dev cmake
+
+      - name: Run tests
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: cargo test --release --target ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked
+
+      - name: Package installers
+        run: cargo packager --release --target ${{ matrix.target }} --formats ${{ matrix.formats }} --out-dir dist/${{ matrix.target }}
+
+      - name: Name files by platform
+        shell: bash
+        run: |
+          mkdir -p upload
+          for f in dist/${{ matrix.target }}/*; do
+            [ -f "$f" ] || continue
+            base=$(basename "$f")
+            case "$base" in
+              *.dmg)
+                if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then arch=AppleSilicon; else arch=Intel; fi
+                cp "$f" "upload/SlobBoy-${GITHUB_REF_NAME}-macOS-$arch.dmg" ;;
+              *.exe) cp "$f" "upload/SlobBoy-${GITHUB_REF_NAME}-Windows-Setup.exe" ;;
+              *.deb) cp "$f" "upload/SlobBoy-${GITHUB_REF_NAME}-Linux-amd64.deb" ;;
+              *.AppImage) cp "$f" "upload/SlobBoy-${GITHUB_REF_NAME}-Linux-x86_64.AppImage" ;;
+            esac
+          done
+          ls -la upload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.target }}
+          path: upload/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Slob Boy ${{ github.ref_name }}
+          files: installers/*
+          generate_release_notes: true
