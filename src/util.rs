@@ -46,7 +46,7 @@ pub fn parse_hex(s: &str) -> Option<[u8; 3]> {
         let v: Vec<u8> = s.chars().map(|c| c.to_digit(16).map(|d| (d * 17) as u8)).collect::<Option<Vec<u8>>>()?;
         return Some([v[0], v[1], v[2]]);
     }
-    if s.len() != 6 {
+    if s.len() != 6 || !s.is_ascii() {
         return None;
     }
     let r = u8::from_str_radix(&s[0..2], 16).ok()?;

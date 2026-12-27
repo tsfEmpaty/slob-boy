@@ -970,7 +970,7 @@ impl SlobApp {
             1.0,
             100.0,
             1.0,
-            "WebP files are saved lossless, which keeps dither pixels exact",
+            "Quality for WebP exports (1-100)",
             false,
             None,
         )

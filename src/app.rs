@@ -12,7 +12,7 @@ use eframe::egui::{self, TextureHandle, TextureOptions};
 use image::RgbaImage;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{sync_channel, Receiver};
+use std::sync::mpsc::{sync_channel, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -288,6 +288,7 @@ impl SlobApp {
         self.current_raw = Some(m.still.clone());
         self.media = Some(m);
         self.media_version += 1;
+        self.worker.discard();
         self.frame = 0;
         self.anim_mode = false;
         self.fit_pending = true;
@@ -331,6 +332,7 @@ impl SlobApp {
         self.current_raw = None;
         self.palettes.set_source(vec![]);
         self.media_version += 1;
+        self.worker.discard();
         self.anim_mode = false;
         self.status = String::new();
     }
@@ -420,7 +422,6 @@ impl SlobApp {
     pub fn rotate(&mut self, clockwise: bool) {
         let t = &mut self.project.transform;
         t.rotation = if clockwise { (t.rotation + 1) % 4 } else { (t.rotation + 3) % 4 };
-        self.fit_pending = true;
     }
     pub fn flip(&mut self, horizontal: bool) {
         let t = &mut self.project.transform;
@@ -493,6 +494,10 @@ impl SlobApp {
                     [img.width() as usize, img.height() as usize],
                     img.as_raw(),
                 );
+                let old = self.tex.as_ref().map(|t| t.resolution());
+                if old.is_some_and(|[w, h]| w != h && ci.resolution() == [h, w]) {
+                    self.fit_pending = true; // turned by 90 degrees
+                }
                 match &mut self.tex {
                     Some(t) if t.resolution() == ci.resolution() => t.set(ci, TextureOptions::NEAREST),
                     _ => self.tex = Some(ctx.load_texture("processed", ci, TextureOptions::NEAREST)),
@@ -609,24 +614,31 @@ impl SlobApp {
             let due = pl.start_frame + (pl.started.elapsed().as_secs_f32() * fps) as usize;
             let wait_for_render = self.rendered_playback && self.worker.busy;
             if !wait_for_render {
+                let start_frame = pl.start_frame;
                 let mut got = None;
-                while let Ok((i, f)) = pl.rx.try_recv() {
-                    got = Some((i, f));
-                    if i >= due || self.rendered_playback {
-                        break;
+                let mut ended = false;
+                loop {
+                    match pl.rx.try_recv() {
+                        Ok((i, f)) => {
+                            got = Some((i, f));
+                            if i >= due || self.rendered_playback {
+                                break;
+                            }
+                        }
+                        Err(e) => {
+                            ended = e == TryRecvError::Disconnected;
+                            break;
+                        }
                     }
                 }
                 if let Some((i, f)) = got {
-                    self.frame = i;
+                    self.frame = i.min(n - 1);
                     self.current_raw = Some(Arc::new(f));
                     self.last_submit = None;
-                } else if self.frame + 1 >= n {
-                    if self.looped {
+                } else if ended {
+                    // without progress a restart would only spin on a decoder that fails
+                    if self.looped && self.frame != start_frame {
                         self.seek(0);
-                        self.playing = true;
-                        if self.player.is_none() {
-                            self.start_playback();
-                        }
                     } else {
                         self.stop_playback();
                     }
@@ -1004,6 +1016,7 @@ impl SlobApp {
                 self.presets.retain(|q| q.name != name);
                 self.presets.push(pr);
                 settings::save_presets(&self.presets);
+                self.selected_preset = Some(self.presets.len() - 1);
                 self.status = format!("Imported preset \"{name}\"");
             }
             Err(e) => self.modal = Some(Modal::Message { title: "Could not import preset".into(), body: e }),
@@ -1017,7 +1030,13 @@ impl SlobApp {
             .add_filter("Preset", &["json"])
             .save_file()
         {
-            let _ = serde_json::to_string_pretty(&pr).map(|t| std::fs::write(p, t));
+            match serde_json::to_string_pretty(&pr)
+                .map_err(|e| e.to_string())
+                .and_then(|t| std::fs::write(&p, t).map_err(|e| e.to_string()))
+            {
+                Ok(()) => self.status = "Preset exported".into(),
+                Err(e) => self.modal = Some(Modal::Message { title: "Could not export preset".into(), body: e }),
+            }
         }
     }
 

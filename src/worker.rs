@@ -35,6 +35,8 @@ pub struct Worker {
     tx: Sender<Job>,
     rx: Receiver<JobResult>,
     next: u64,
+    /// Results of jobs before this one belong to media that is gone.
+    oldest: u64,
     pub pending: u64,
     pub busy: bool,
 }
@@ -91,23 +93,30 @@ impl Worker {
                 }
             })
             .expect("render thread");
-        Worker { tx, rx, next: 1, pending: 0, busy: false }
+        Worker { tx, rx, next: 1, oldest: 1, pending: 0, busy: false }
     }
 
-    pub fn submit(&mut self, source: Source, project: Project, time: f32, quality: f32, full_width: u32) -> u64 {
+    pub fn submit(&mut self, source: Source, project: Project, time: f32, quality: f32, full_width: u32) {
         let id = self.next;
         self.next += 1;
         self.pending = id;
         self.busy = true;
         let _ = self.tx.send(Job { id, source, project, time, quality, full_width });
-        id
+    }
+
+    /// Ignore everything submitted so far, because the media was replaced or closed.
+    pub fn discard(&mut self) {
+        self.oldest = self.next;
+        self.busy = false;
     }
 
     /// Newest finished result, if any.
     pub fn poll(&mut self) -> Option<JobResult> {
         let mut last = None;
         while let Ok(r) = self.rx.try_recv() {
-            last = Some(r);
+            if r.id >= self.oldest {
+                last = Some(r);
+            }
         }
         if let Some(r) = &last {
             if r.id >= self.pending {

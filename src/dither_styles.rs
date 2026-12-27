@@ -690,9 +690,18 @@ fn fractal(s: &mut Work) {
     let mut ahead = [[0f32; 3]; LEN];
     let dark = s.pal.darkest();
     let n = s.bw.max(s.bh).next_power_of_two();
-    for d in 0..n * n {
+    let mut next = 0;
+    while next < n * n {
+        let d = next;
         let (x, y) = hilbert(n, d);
-        if x >= s.bw || y >= s.bh {
+        // the largest square the curve fills from here that is fully outside the image
+        let outside = |side: usize| x / side * side >= s.bw || y / side * side >= s.bh;
+        let mut side = 1;
+        while side < n && d % (side * side * 4) == 0 && outside(side * 2) {
+            side *= 2;
+        }
+        next += side * side;
+        if outside(1) {
             continue;
         }
         let m = s.mean(s.rect(x, y));

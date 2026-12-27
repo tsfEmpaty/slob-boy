@@ -73,7 +73,7 @@ pub(crate) fn hash(x: i64, y: i64) -> f64 {
 
 /// Side of one dither block in source pixels for a Scale (DPI) value.
 pub fn block_size(scale: f32) -> usize {
-    round(51.0 - scale as f64).max(1.0) as usize
+    round(51.0 - scale as f64).clamp(1.0, 50.0) as usize
 }
 
 // ------------------------------------------------------------------ palette
