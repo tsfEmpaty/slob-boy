@@ -703,12 +703,7 @@ impl SlobApp {
 
     pub fn export_formats(&self) -> Vec<(String, String)> {
         if self.is_animated() {
-            let mut v = vec![("mp4".to_string(), "MP4".to_string()), ("gif".to_string(), "GIF".to_string())];
-            if matches!(self.media.as_ref().map(|m| m.kind), Some(MediaKind::Video)) {
-                v.truncate(1);
-                v.push(("gif".into(), "GIF".into()));
-            }
-            return v;
+            return vec![("mp4".into(), "MP4".into()), ("gif".into(), "GIF".into())];
         }
         let mut v: Vec<(String, String)> =
             vec![("png".into(), "PNG".into()), ("jpeg".into(), "JPEG".into()), ("webp".into(), "WebP".into())];

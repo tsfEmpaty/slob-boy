@@ -113,14 +113,8 @@ pub const CATEGORIES: &[(&str, &str)] = &[
     ("special-effects", "Special Effects"),
 ];
 
-pub fn category_label(id: &str) -> String {
-    if id == "all" {
-        return "All".into();
-    }
-    if id == "halftone" {
-        return "Halftone".into();
-    }
-    CATEGORIES.iter().find(|(c, _)| *c == id).map(|(_, l)| l.to_string()).unwrap_or_else(|| id.to_string())
+pub fn category_label(id: &'static str) -> &'static str {
+    CATEGORIES.iter().find(|(c, _)| *c == id).map_or(id, |(_, l)| l)
 }
 
 const SERP_T: Ctrl = toggle(

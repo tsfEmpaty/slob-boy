@@ -1,5 +1,4 @@
-//! Checks that every style and effect runs and keeps the image size, and
-//! writes a contact sheet of all styles to shots/styles.png for review.
+//! Checks that every style and effect runs and keeps the image size.
 
 use crate::algorithms::{self, ALGOS};
 use crate::dither::{process, Controls, DitherParams};
@@ -104,7 +103,9 @@ fn every_effect_runs() {
     assert_eq!(out.dimensions(), (60, 80));
 }
 
+/// Draws every style into shots/styles.png: `cargo test contact_sheet -- --ignored`.
 #[test]
+#[ignore = "writes a picture for review"]
 fn contact_sheet() {
     let img = sample(160, 110);
     let pal: Vec<[u8; 3]> = vec![[12, 12, 16], [230, 235, 240]];
@@ -153,7 +154,7 @@ fn extreme_inputs_run() {
     for a in ALGOS {
         for (w, h) in [(1, 1), (1, 40), (33, 2)] {
             for pal in [&[][..], &[[90, 10, 200]][..], &[[7, 7, 7]; 5][..]] {
-                for scale in [-5.0, 1.0, 50.0, 400.0] {
+                for scale in [-1e9, 1.0, 50.0, 400.0] {
                     let out = dither(&sample(w, h), a.id, pal, scale, 100.0, 0.3);
                     assert_eq!(out.dimensions(), (w, h), "{}", a.id);
                 }
@@ -184,24 +185,14 @@ fn dark_mask_and_transparency() {
 }
 
 #[test]
-fn write_sample_image() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("shots");
-    let _ = std::fs::create_dir_all(&dir);
-    let w = 900;
-    let h = 600;
-    let img = RgbaImage::from_fn(w, h, |x, y| {
-        let (fx, fy) = (x as f32 / w as f32, y as f32 / h as f32);
-        let sky = [40.0 + 120.0 * fy, 70.0 + 110.0 * fy, 140.0 + 80.0 * fy];
-        let sun = (1.0 - (((fx - 0.68).powi(2) + (fy - 0.32).powi(2)).sqrt() * 5.0)).clamp(0.0, 1.0);
-        let hill = fy > 0.62 + 0.08 * (fx * 9.0).sin() * (1.0 - fx);
-        let c = if hill {
-            [30.0 + 60.0 * fx, 70.0 + 50.0 * (1.0 - fy), 40.0]
-        } else {
-            [sky[0] + 200.0 * sun, sky[1] + 160.0 * sun, sky[2] + 40.0 * sun]
-        };
-        Rgba([c[0].min(255.0) as u8, c[1].min(255.0) as u8, c[2].min(255.0) as u8, 255])
-    });
-    img.save(dir.join("sample.png")).unwrap();
+fn hex_colours() {
+    use crate::util::parse_hex;
+    assert_eq!(parse_hex(" #0a0B0c "), Some([10, 11, 12]));
+    assert_eq!(parse_hex("fff"), Some([255, 255, 255]));
+    // six bytes, but not six characters
+    for bad in ["", "12345", "gggggg", "1\u{430}234", "\u{20ac}\u{20ac}"] {
+        assert_eq!(parse_hex(bad), None, "{bad}");
+    }
 }
 
 #[test]

@@ -186,8 +186,6 @@ pub struct VideoInfo {
     pub width: u32,
     pub height: u32,
     pub fps: f32,
-    #[allow(dead_code)]
-    pub duration: f32,
     pub frame_count: usize,
     pub has_audio: bool,
 }
@@ -249,7 +247,7 @@ pub fn probe(ffmpeg: &Path, path: &Path) -> Result<VideoInfo, String> {
     }
     let has_audio = text.lines().any(|l| l.contains("Stream") && l.contains("Audio:"));
     let frame_count = ((duration * fps).round() as usize).max(1);
-    Ok(VideoInfo { path: path.to_path_buf(), width, height, fps, duration, frame_count, has_audio })
+    Ok(VideoInfo { path: path.to_path_buf(), width, height, fps, frame_count, has_audio })
 }
 
 fn scale_args(info: &VideoInfo, max_side: Option<u32>) -> (u32, u32, Vec<String>) {

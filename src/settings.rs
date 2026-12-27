@@ -12,7 +12,6 @@ pub struct AppSettings {
     pub theme: String,
     pub color_profile: String,
     pub preview_quality: String,
-    pub memory_cache_limit_mb: u32,
     pub debounced_sliders: bool,
     pub scroll_wheel_sliders: bool,
     pub scroll_zoom_enabled: bool,
@@ -35,7 +34,6 @@ pub struct AppSettings {
     pub hidden_styles: Vec<String>,
     pub favorite_palettes: Vec<String>,
     pub hidden_palettes: Vec<String>,
-    pub favorite_categories: Vec<String>,
     pub sidebar_collapsed: bool,
 }
 
@@ -45,7 +43,6 @@ impl Default for AppSettings {
             theme: "dark".into(),
             color_profile: "sRGB".into(),
             preview_quality: "original".into(),
-            memory_cache_limit_mb: 1000,
             debounced_sliders: false,
             scroll_wheel_sliders: false,
             scroll_zoom_enabled: true,
@@ -68,7 +65,6 @@ impl Default for AppSettings {
             hidden_styles: Vec::new(),
             favorite_palettes: Vec::new(),
             hidden_palettes: Vec::new(),
-            favorite_categories: Vec::new(),
             sidebar_collapsed: false,
         }
     }

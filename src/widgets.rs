@@ -119,13 +119,11 @@ pub fn paint_icon(p: &egui::Painter, r: Rect, icon: Icon, col: Color32) {
                 pts.push(pt(flip * (0.05 + a.cos() * 0.6), 0.1 + a.sin() * 0.45));
             }
             p.add(Shape::line(pts, st));
-            let tip = pt(flip * 0.05, -0.35);
             p.add(Shape::convex_polygon(
                 vec![pt(flip * -0.45, -0.35), pt(flip * 0.1, -0.72), pt(flip * 0.1, 0.02)],
                 col,
                 Stroke::NONE,
             ));
-            let _ = tip;
         }
         Icon::Help => {
             p.circle_stroke(c, s * 0.85, Stroke::new(s * 0.12, col));
@@ -381,12 +379,7 @@ fn fmt_num(v: f32, step: f32) -> String {
     }
 }
 
-pub struct SliderOut {
-    pub changed: bool,
-    pub released: bool,
-}
-
-/// Label + value on one row, slider underneath (as in the original's control rows).
+/// Label + value on one row, slider underneath. Returns true when the value changed.
 #[allow(clippy::too_many_arguments)] // mirrors the original control's props one to one
 pub fn slider_row(
     ui: &mut Ui,
@@ -399,8 +392,8 @@ pub fn slider_row(
     tip: &str,
     scroll_adjust: bool,
     locked: Option<&mut bool>,
-) -> SliderOut {
-    let mut out = SliderOut { changed: false, released: false };
+) -> bool {
+    let mut changed = false;
     ui.horizontal(|ui| {
         let resp = ui.label(egui::RichText::new(label).color(t.text_dim));
         if !tip.is_empty() {
@@ -429,10 +422,7 @@ pub fn slider_row(
             );
             if dv.changed() {
                 *value = v;
-                out.changed = true;
-            }
-            if dv.drag_stopped() || dv.lost_focus() {
-                out.released = true;
+                changed = true;
             }
         });
     });
@@ -442,10 +432,7 @@ pub fn slider_row(
     let resp = ui.add(egui::Slider::new(&mut v, min..=max).step_by(step as f64).show_value(false));
     if resp.changed() {
         *value = v;
-        out.changed = true;
-    }
-    if resp.drag_stopped() || (resp.clicked() && !resp.dragged()) {
-        out.released = true;
+        changed = true;
     }
     if scroll_adjust && resp.hovered() {
         let dy = ui.input(|i| i.smooth_scroll_delta.y);
@@ -453,13 +440,12 @@ pub fn slider_row(
             let nv = (*value + step.max((max - min) / 100.0) * dy.signum()).clamp(min, max);
             if nv != *value {
                 *value = (nv / step).round() * step;
-                out.changed = true;
-                out.released = true;
+                changed = true;
             }
         }
     }
     ui.add_space(2.0);
-    out
+    changed
 }
 
 /// Pill toggle switch with a label on the left.
@@ -493,9 +479,9 @@ pub fn toggle_switch(ui: &mut Ui, t: &Theme, on: &mut bool) -> Response {
     resp
 }
 
-/// Rotary dial (0-360) with drag-to-turn and a numeric field.
-pub fn dial_row(ui: &mut Ui, t: &Theme, label: &str, value: &mut f32, min: f32, max: f32, tip: &str) -> SliderOut {
-    let mut out = SliderOut { changed: false, released: false };
+/// Rotary dial (0-360) with drag-to-turn and a numeric field. Returns true when the value changed.
+pub fn dial_row(ui: &mut Ui, t: &Theme, label: &str, value: &mut f32, min: f32, max: f32, tip: &str) -> bool {
+    let mut changed = false;
     ui.horizontal(|ui| {
         let size = 58.0;
         let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click_and_drag());
@@ -524,11 +510,8 @@ pub fn dial_row(ui: &mut Ui, t: &Theme, label: &str, value: &mut f32, min: f32, 
                     ang += PI * 2.0;
                 }
                 *value = (min + ang / (PI * 2.0) * (max - min)).round().clamp(min, max);
-                out.changed = true;
+                changed = true;
             }
-        }
-        if resp.drag_stopped() || resp.clicked() {
-            out.released = true;
         }
         ui.vertical(|ui| {
             let l = ui.label(egui::RichText::new(label).color(t.text_dim));
@@ -539,14 +522,11 @@ pub fn dial_row(ui: &mut Ui, t: &Theme, label: &str, value: &mut f32, min: f32, 
             let dv = ui.add(egui::DragValue::new(&mut v).range(min..=max).suffix("°"));
             if dv.changed() {
                 *value = v;
-                out.changed = true;
-            }
-            if dv.drag_stopped() || dv.lost_focus() {
-                out.released = true;
+                changed = true;
             }
         });
     });
-    out
+    changed
 }
 
 /// Combo box over (value, label) pairs; "---" values become separators. Returns true when changed.
@@ -584,17 +564,16 @@ pub fn kbd(ui: &mut Ui, t: &Theme, text: &str) {
     ui.painter().galley(rect.center() - galley.size() / 2.0, galley, t.text_dim);
 }
 
-/// Colour swatch button; returns the response.
-pub fn swatch(ui: &mut Ui, t: &Theme, col: [u8; 3], size: egui::Vec2, selected: bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+/// Colour swatch.
+pub fn swatch(ui: &mut Ui, t: &Theme, col: [u8; 3], size: egui::Vec2) {
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect(
         rect,
         CornerRadius::same(3),
         Color32::from_rgb(col[0], col[1], col[2]),
-        Stroke::new(if selected { 2.0 } else { 1.0 }, if selected { t.accent } else { t.border }),
+        Stroke::new(1.0, t.border),
         StrokeKind::Inside,
     );
-    resp
 }
 
 /// Procedural brand mark: a dithered orb (Bayer pattern) that slowly breathes.

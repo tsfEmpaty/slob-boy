@@ -1,11 +1,10 @@
 //! Dialog windows.
 
 use crate::app::{BatchState, Modal, SettingsTab, SlobApp, APP_NAME, VERSION};
-use crate::media::MediaKind;
 use crate::pipeline::Kind;
 use crate::theme::{Theme, THEMES};
 use crate::widgets::{self, Icon};
-use eframe::egui::{self, vec2, Align, Color32, CornerRadius, Layout, Margin, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{self, vec2, Align, CornerRadius, Layout, Margin, RichText, Sense, Stroke, StrokeKind};
 
 fn frame(t: &Theme) -> egui::Frame {
     egui::Frame::new()
@@ -219,7 +218,7 @@ impl SlobApp {
                     let cols = self.project.dither().active_palette();
                     ui.horizontal_wrapped(|ui| {
                         for c in &cols {
-                            widgets::swatch(ui, &t, *c, vec2(22.0, 22.0), false);
+                            widgets::swatch(ui, &t, *c, vec2(22.0, 22.0));
                         }
                     });
                     if !error.is_empty() {
@@ -773,31 +772,6 @@ impl SlobApp {
                 .color(t.text_faint),
         );
 
-        widgets::section_title(ui, &t, "Cache Settings");
-        let mut mem = self.settings.memory_cache_limit_mb as f32;
-        if widgets::slider_row(
-            ui,
-            &t,
-            "Memory cache (MB)",
-            &mut mem,
-            250.0,
-            8000.0,
-            250.0,
-            "Maximum memory for caching processed images",
-            false,
-            None,
-        )
-        .changed
-        {
-            self.settings.memory_cache_limit_mb = mem as u32;
-        }
-        if ui.button("Clear Cache").on_hover_text("Clear all cached data").clicked() {
-            self.tex = None;
-            self.processed = None;
-            self.reset_submit();
-            self.status = "Cache cleared".into();
-        }
-
         widgets::section_title(ui, &t, "Video Engine");
         let ff = self.ffmpeg.clone();
         ui.label(
@@ -858,9 +832,7 @@ impl SlobApp {
             "How much to zoom per scroll wheel tick",
             false,
             None,
-        )
-        .changed
-        {
+        ) {
             self.settings.zoom_increment = zi as u32;
         }
         let mut mn = self.settings.min_zoom as f32;
@@ -875,9 +847,7 @@ impl SlobApp {
             "Minimum allowed zoom level",
             false,
             None,
-        )
-        .changed
-        {
+        ) {
             self.settings.min_zoom = mn as u32;
         }
         let mut mx = self.settings.max_zoom as f32;
@@ -892,9 +862,7 @@ impl SlobApp {
             "Maximum allowed zoom level",
             false,
             None,
-        )
-        .changed
-        {
+        ) {
             self.settings.max_zoom = mx as u32;
         }
 
@@ -911,9 +879,7 @@ impl SlobApp {
             "Maximum number of undo/redo states to keep (default 50)",
             false,
             None,
-        )
-        .changed
-        {
+        ) {
             self.settings.history_limit = hl as usize;
         }
 
@@ -956,9 +922,7 @@ impl SlobApp {
             "Quality for JPEG exports (1-100)",
             false,
             None,
-        )
-        .changed
-        {
+        ) {
             self.settings.jpeg_quality = jq as u8;
         }
         let mut wq = self.settings.webp_quality as f32;
@@ -973,9 +937,7 @@ impl SlobApp {
             "Quality for WebP exports (1-100)",
             false,
             None,
-        )
-        .changed
-        {
+        ) {
             self.settings.webp_quality = wq as u8;
         }
         widgets::section_title(ui, &t, "Filename Settings");
@@ -1026,9 +988,7 @@ impl SlobApp {
             "Maximum number of recent files to remember (0-50)",
             false,
             None,
-        )
-        .changed
-        {
+        ) {
             self.settings.max_recent_items = mr as usize;
             self.settings.recent.truncate(mr as usize);
         }
@@ -1227,7 +1187,6 @@ fn open_folder(p: &std::path::Path) {
 fn settings_licenses(ui: &mut egui::Ui, t: &Theme) {
     ui.label(RichText::new("Third-party licenses").size(15.0).color(t.text).strong());
     ui.label(RichText::new(LICENSES).size(12.0).color(t.text_dim));
-    let _ = (Color32::WHITE, MediaKind::Image);
 }
 
 const LICENSES: &str = "Slob Boy is free software under the MIT License.\n\n\

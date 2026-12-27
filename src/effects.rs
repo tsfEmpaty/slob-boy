@@ -2,7 +2,7 @@
 //!
 //! Each effect reproduces the original's image worker step by step, including
 //! its number handling (f64 maths, `Uint8ClampedArray` rounding, the seeded
-//! generator), so results match byte for byte. See MECHANICS.md.
+//! generator), so results match byte for byte.
 
 use crate::jsnum::{clamped_u8, hsl_to_rgb, hue_rotate, js_rem, js_round, rgb_to_hsl, SinRng};
 use image::RgbaImage;

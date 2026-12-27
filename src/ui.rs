@@ -92,10 +92,10 @@ impl SlobApp {
         }
         if self.has_media() && !cmd {
             if pressed(Key::Plus) || pressed(Key::Equals) {
-                self.zoom_by(1.0 + self.settings.zoom_increment as f32 / 100.0, None);
+                self.zoom_by(1.0 + self.settings.zoom_increment as f32 / 100.0);
             }
             if pressed(Key::Minus) {
-                self.zoom_by(1.0 / (1.0 + self.settings.zoom_increment as f32 / 100.0), None);
+                self.zoom_by(1.0 / (1.0 + self.settings.zoom_increment as f32 / 100.0));
             }
             if pressed(Key::Num0) {
                 self.zoom = 1.0;
@@ -123,7 +123,7 @@ impl SlobApp {
         self.export(&f);
     }
 
-    pub fn zoom_by(&mut self, factor: f32, _around: Option<egui::Pos2>) {
+    pub fn zoom_by(&mut self, factor: f32) {
         let min = self.settings.min_zoom as f32 / 100.0;
         let max = self.settings.max_zoom as f32 / 100.0;
         let nz = (self.zoom * factor).clamp(min, max);
@@ -334,11 +334,11 @@ impl SlobApp {
             ui.menu_button("View", |ui| {
                 ui.style_mut().text_styles.insert(egui::TextStyle::Button, FontId::proportional(13.5));
                 if ui.add_enabled(has, egui::Button::new("Zoom In").shortcut_text("+")).clicked() {
-                    self.zoom_by(1.25, None);
+                    self.zoom_by(1.25);
                     ui.close();
                 }
                 if ui.add_enabled(has, egui::Button::new("Zoom Out").shortcut_text("-")).clicked() {
-                    self.zoom_by(0.8, None);
+                    self.zoom_by(0.8);
                     ui.close();
                 }
                 if ui.add_enabled(has, egui::Button::new("Actual Size").shortcut_text("0")).clicked() {
@@ -385,7 +385,7 @@ impl SlobApp {
                 }
                 if ui.button("Refresh Viewport").clicked() {
                     self.tex = None;
-                    self.force_rerender();
+                    self.reset_submit();
                     ui.close();
                 }
                 if ui.button("About").clicked() {
@@ -394,11 +394,6 @@ impl SlobApp {
                 }
             });
         });
-    }
-
-    pub fn force_rerender(&mut self) {
-        // changing nothing but forgetting the last request makes the worker run again
-        self.reset_submit();
     }
 
     // ------------------------------------------------------------------ viewport
@@ -471,7 +466,7 @@ impl SlobApp {
             if (factor - 1.0).abs() > 1e-4 {
                 if let Some(mp) = resp.hover_pos() {
                     let before = self.zoom;
-                    self.zoom_by(factor, None);
+                    self.zoom_by(factor);
                     let k = self.zoom / before;
                     // keep the point under the cursor still
                     let center = rect.center() + self.pan / k;
@@ -527,7 +522,6 @@ impl SlobApp {
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         let t = self.t;
-        let ctx = ui.ctx().clone();
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             if self.is_processing() || self.task.is_some() {
@@ -544,7 +538,7 @@ impl SlobApp {
             if self.has_media() {
                 ui.add(egui::Separator::default().vertical().spacing(10.0));
                 if widgets::icon_button(ui, &t, Icon::Minus, 22.0, false, "Zoom Out (-)").clicked() {
-                    self.zoom_by(0.8, None);
+                    self.zoom_by(0.8);
                 }
                 if ui
                     .add(
@@ -560,7 +554,7 @@ impl SlobApp {
                     self.pan = egui::Vec2::ZERO;
                 }
                 if widgets::icon_button(ui, &t, Icon::Plus, 22.0, false, "Zoom In (+)").clicked() {
-                    self.zoom_by(1.25, None);
+                    self.zoom_by(1.25);
                 }
                 if widgets::icon_button(ui, &t, Icon::Reset, 22.0, false, "Fit to window").clicked() {
                     self.fit_pending = true;
@@ -664,7 +658,6 @@ impl SlobApp {
                 ui.label(RichText::new("VIEWPORT:").size(11.0).color(t.text_faint));
             });
         });
-        let _ = ctx;
     }
 
     // ------------------------------------------------------------------ tab bar
@@ -1531,9 +1524,7 @@ impl SlobApp {
             "Midtone darkening intensity",
             scroll,
             None,
-        )
-        .changed
-        {
+        ) {
             h.dot_gain = gain / 100.0;
         }
         if h.mode == "cmyk" {
@@ -1549,9 +1540,7 @@ impl SlobApp {
                 "0% = darks built from CMY, 100% = darks built from black ink",
                 scroll,
                 None,
-            )
-            .changed
-            {
+            ) {
                 h.gcr = gcr / 100.0;
             }
             widgets::toggle_row(
@@ -1677,9 +1666,7 @@ impl SlobApp {
                                 c.tip,
                                 scroll,
                                 Some(&mut lk),
-                            )
-                            .changed
-                            {
+                            ) {
                                 d.controls.insert(c.id.into(), serde_json::json!(v));
                             }
                             set_lock(&mut locks, &lock_id, lk);
@@ -1687,7 +1674,7 @@ impl SlobApp {
                         CtrlKind::Dial => {
                             let def = if let algorithms::CtrlDefault::Num(n) = c.default { n } else { 0.0 };
                             let mut v = d.controls.get(c.id).and_then(|v| v.as_f64()).unwrap_or(def) as f32;
-                            if widgets::dial_row(ui, &t, c.label, &mut v, c.min as f32, c.max as f32, c.tip).changed {
+                            if widgets::dial_row(ui, &t, c.label, &mut v, c.min as f32, c.max as f32, c.tip) {
                                 d.controls.insert(c.id.into(), serde_json::json!(v));
                             }
                         }
@@ -1714,7 +1701,7 @@ impl SlobApp {
         let t = self.t;
         let (open, shuffle) = widgets::group_header(ui, &t, "palette", "Color Palette", true);
         let algo = algorithms::find(&self.project.dither().style);
-        let supports = algo.map(|a| a.palettes || a.id == "color-separation").unwrap_or(true);
+        let supports = algo.map(|a| a.palettes).unwrap_or(true);
         let locks = self.locks.clone();
         if shuffle {
             let mut rng = crate::util::Rng::new(crate::util::now_unix() ^ 0x77);
@@ -1937,9 +1924,7 @@ impl SlobApp {
                 "How many colours of the palette are used",
                 false,
                 None,
-            )
-            .changed
-            {
+            ) {
                 d.color_depth = depth as usize;
             }
         });
