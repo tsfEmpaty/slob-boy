@@ -4,6 +4,34 @@ All notable changes to Slob Boy are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-27
+
+### Changed
+- Rewritten dither engine: all processing styles were redone, with exact
+  nearest-colour matching.
+- Scale (DPI) now sets the size of a flat pixel block: 50 gives single pixels,
+  lower values give larger blocks.
+- Luminance Threshold no longer shifts brightness: most styles fill areas darker
+  than it with the darkest palette colour, patterns use it as their weight.
+- Projects and presets saved in 1.0.0 still open, but may look different
+  because of the new engine.
+- Previews at reduced quality scale the pattern to match the exported file.
+- Randomize uses a sensible range for every slider.
+
+### Fixed
+- Typing a non-Latin letter in a colour field no longer closes the app.
+- A render that finishes after the image was closed or replaced no longer
+  brings the old picture back.
+- Rotated images are fitted to the window again.
+- Video playback ends and loops at the real end of the file.
+- Very long, narrow images no longer freeze the Fractal style.
+- A failed preset export shows an error, and an imported preset is selected.
+- The WebP quality hint no longer claims that files are lossless.
+
+### Removed
+- The "Memory cache" setting, which had no effect, and the "Clear Cache"
+  button. View → Refresh Viewport does the same.
+
 ## [1.0.0] - 2026-12-11
 
 ### Added
