@@ -1,19 +1,17 @@
-//! The dither engine. Every style turns a working image into palette colours.
+//! The dither engine. Every style turns the image into palette colours.
 //!
-//! Shared steps (see MECHANICS.md): the image is reduced by Scale (DPI)/50,
-//! the luminance threshold shifts brightness, the style runs, and the result is
-//! scaled back up with nearest-neighbour so pixels stay crisp.
+//! Shared rules: Scale (DPI) sets the size of one dither block in pixels, a
+//! block is read as its average colour and written as one flat colour, and
+//! diffused error is added to the pixels of neighbouring blocks. All arithmetic
+//! is in f64 with half-up rounding so that patterns come out the same everywhere.
 
 use crate::algorithms::{self, Algo, CtrlDefault};
-use crate::util::{hash2, luma};
 use image::RgbaImage;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::f32::consts::PI;
 
 #[path = "dither_styles.rs"]
 mod styles;
-use styles::*;
 
 pub type Controls = BTreeMap<String, Value>;
 
@@ -24,604 +22,315 @@ pub struct DitherParams<'a> {
     pub scale: f32,
     pub luminance_threshold: f32,
     pub controls: &'a Controls,
+    /// Size of this image relative to the full-size source: 1 for final
+    /// renders, less for reduced previews. Pixel sizes shrink with it.
+    pub reduction: f32,
 }
 
-// ------------------------------------------------------------------ palette matcher
+/// Colour in 0..=255 per channel, not necessarily whole or in range.
+pub(crate) type Rgb = [f64; 3];
 
-pub struct Pal {
-    pub rgb: Vec<[u8; 3]>,
-    f: Vec<[f32; 3]>,
-    cycling: bool,
-    lut: Vec<u8>,
-    /// Threshold swing used by ordered styles: 255 / sqrt(n - 1).
-    pub spread: f32,
-    pub darkest: usize,
-    pub lightest: usize,
+#[inline]
+pub(crate) fn lum(c: Rgb) -> f64 {
+    0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+}
+
+/// Round to nearest with halves going up, also for negative numbers.
+#[inline]
+pub(crate) fn round(v: f64) -> f64 {
+    let f = v.floor();
+    if v - f >= 0.5 {
+        f + 1.0
+    } else {
+        f
+    }
+}
+
+#[inline]
+pub(crate) fn shift(c: Rgb, d: f64) -> Rgb {
+    [c[0] + d, c[1] + d, c[2] + d]
+}
+
+/// Contrast gain plus carried error, limited to the displayable range.
+#[inline]
+pub(crate) fn gain(c: Rgb, k: f64, e: Rgb) -> Rgb {
+    [0, 1, 2].map(|i| (c[i] * k + e[i]).clamp(0.0, 255.0))
+}
+
+#[inline]
+pub(crate) fn sub(a: Rgb, b: Rgb) -> Rgb {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// Stateless noise in [0, 1) for a position.
+#[inline]
+pub(crate) fn hash(x: i64, y: i64) -> f64 {
+    let mut h = (x.wrapping_mul(374_761_393).wrapping_add(y.wrapping_mul(668_265_263))) as u32;
+    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+    h ^= h >> 16;
+    h as f64 / 4_294_967_296.0
+}
+
+/// Side of one dither block in source pixels for a Scale (DPI) value.
+pub fn block_size(scale: f32) -> usize {
+    round(51.0 - scale as f64).max(1.0) as usize
+}
+
+// ------------------------------------------------------------------ palette
+
+pub(crate) struct Pal {
+    pub rgb: Vec<Rgb>,
+    /// Colours from darkest to lightest.
+    pub ramp: Vec<Rgb>,
+    pub cycling: bool,
 }
 
 impl Pal {
-    pub fn new(colors: &[[u8; 3]], cycling: bool) -> Pal {
-        let mut rgb = colors.to_vec();
+    fn new(colors: &[[u8; 3]], cycling: bool) -> Pal {
+        let mut rgb: Vec<Rgb> = colors.iter().map(|c| c.map(f64::from)).collect();
         if rgb.is_empty() {
-            rgb = vec![[0, 0, 0], [255, 255, 255]];
+            rgb = vec![[0.0; 3], [255.0; 3]];
         }
-        rgb.truncate(255);
-        let f: Vec<[f32; 3]> = rgb.iter().map(|c| [c[0] as f32, c[1] as f32, c[2] as f32]).collect();
-        let n = rgb.len() as f32;
-        let lums: Vec<f32> = f.iter().map(|c| luma(c[0], c[1], c[2])).collect();
-        let mut darkest = 0;
-        let mut lightest = 0;
-        for i in 0..lums.len() {
-            if lums[i] < lums[darkest] {
-                darkest = i;
-            }
-            if lums[i] > lums[lightest] {
-                lightest = i;
-            }
-        }
-        Pal { rgb, f, cycling, lut: vec![255u8; 1 << 18], spread: 255.0 / (n - 1.0).max(1.0).sqrt(), darkest, lightest }
+        let mut ramp = rgb.clone();
+        ramp.sort_by(|a, b| lum(*a).total_cmp(&lum(*b)));
+        Pal { rgb, ramp, cycling }
     }
-
-    #[inline]
-    pub fn idx(&mut self, c: [f32; 3]) -> usize {
-        let n = self.rgb.len();
-        if n == 1 {
-            return 0;
-        }
-        if self.cycling {
-            let l = luma(c[0], c[1], c[2]).clamp(0.0, 255.0);
-            return ((l / 256.0 * n as f32) as usize).min(n - 1);
-        }
-        let r = (c[0].clamp(0.0, 255.0) as usize) >> 2;
-        let g = (c[1].clamp(0.0, 255.0) as usize) >> 2;
-        let b = (c[2].clamp(0.0, 255.0) as usize) >> 2;
-        let k = (r << 12) | (g << 6) | b;
-        let v = self.lut[k];
-        if v != 255 {
-            return v as usize;
-        }
-        let centre = [(r << 2) as f32 + 1.5, (g << 2) as f32 + 1.5, (b << 2) as f32 + 1.5];
-        let mut best = 0;
-        let mut bd = f32::MAX;
-        for (i, p) in self.f.iter().enumerate() {
-            let d = (p[0] - centre[0]).powi(2) + (p[1] - centre[1]).powi(2) + (p[2] - centre[2]).powi(2);
+    pub fn darkest(&self) -> Rgb {
+        self.ramp[0]
+    }
+    /// The first of the lightest colours in palette order.
+    pub fn lightest(&self) -> Rgb {
+        self.rgb.iter().skip(1).fold(self.rgb[0], |a, &b| if lum(b) > lum(a) { b } else { a })
+    }
+    /// Number of steps between the darkest and the lightest colour.
+    pub fn steps(&self) -> f64 {
+        (self.rgb.len() - 1) as f64
+    }
+    pub fn nearest(&self, c: Rgb) -> Rgb {
+        let mut best = self.rgb[0];
+        let mut bd = f64::INFINITY;
+        for &p in &self.rgb {
+            let [r, g, b] = sub(c, p);
+            let d = r * r + g * g + b * b;
             if d < bd {
                 bd = d;
-                best = i;
+                best = p;
             }
         }
-        self.lut[k] = best as u8;
         best
     }
-
-    #[inline]
-    pub fn col(&self, i: usize) -> [f32; 3] {
-        self.f[i]
+    /// Ordered Cycling: brightness walks through the palette in its own order.
+    pub fn cycled(&self, c: Rgb) -> Rgb {
+        let n = self.rgb.len();
+        self.rgb[((lum(c) / 255.0 * n as f64).floor().max(0.0) as usize).min(n - 1)]
+    }
+    /// Nearest colour, or the cycled one when Ordered Cycling is on.
+    pub fn pick(&self, c: Rgb) -> Rgb {
+        if self.cycling {
+            self.cycled(c)
+        } else {
+            self.nearest(c)
+        }
+    }
+    pub fn ramp_at(&self, level: f64) -> Rgb {
+        self.ramp[level.clamp(0.0, self.steps()) as usize]
+    }
+    /// Ramp colour for a brightness; moves one step up when the remainder exceeds `t`.
+    pub fn level(&self, c: Rgb, t: f64) -> Rgb {
+        if self.cycling {
+            return self.cycled(c);
+        }
+        let f = lum(c) / 255.0 * self.steps();
+        let k = f.floor();
+        self.ramp_at(if f - k > t { k + 1.0 } else { k })
+    }
+    /// Two-sided pattern `t` in 0..1: brightens or darkens by up to `amp / 2`, then nearest.
+    pub fn wave(&self, c: Rgb, t: f64) -> Rgb {
+        if self.cycling {
+            let v = (lum(c) / 255.0 + (t - 0.5) * 0.5).clamp(0.0, 1.0);
+            return self.rgb[(v * self.steps() + 0.5).floor() as usize];
+        }
+        self.nearest(shift(c, (t - 0.5) * 64.0))
     }
 }
 
 // ------------------------------------------------------------------ work context
 
-pub(crate) struct W<'a> {
+pub(crate) struct Work<'a> {
     pub w: usize,
     pub h: usize,
-    pub px: Vec<[f32; 3]>,
+    /// Block side in pixels, and the image size in blocks.
+    pub b: usize,
+    pub bw: usize,
+    pub bh: usize,
+    /// Three bytes per pixel, changed in place while a style runs.
+    pub px: Vec<u8>,
     pub pal: Pal,
-    pub c: &'a Controls,
-    pub algo: &'static Algo,
+    /// Luminance Threshold, 0..=100.
+    pub lt: f64,
+    /// See `DitherParams::reduction`.
+    pub red: f64,
+    controls: &'a Controls,
+    algo: &'static Algo,
 }
 
-impl<'a> W<'a> {
-    pub fn num(&self, id: &str) -> f32 {
-        if let Some(n) = self.c.get(id).and_then(|v| v.as_f64()) {
-            return n as f32;
-        }
-        for c in self.algo.controls {
-            if c.id == id {
-                if let CtrlDefault::Num(n) = c.default {
-                    return n as f32;
-                }
-            }
-        }
-        0.0
+impl Work<'_> {
+    fn default(&self, id: &str) -> Option<CtrlDefault> {
+        self.algo.controls.iter().find(|c| c.id == id).map(|c| c.default)
+    }
+    pub fn has(&self, id: &str) -> bool {
+        self.default(id).is_some()
+    }
+    pub fn num(&self, id: &str, lo: f64, hi: f64) -> f64 {
+        let v = self.controls.get(id).and_then(Value::as_f64).or(match self.default(id) {
+            Some(CtrlDefault::Num(n)) => Some(n),
+            _ => None,
+        });
+        v.unwrap_or(lo).clamp(lo, hi)
     }
     pub fn flag(&self, id: &str) -> bool {
-        if let Some(b) = self.c.get(id).and_then(|v| v.as_bool()) {
-            return b;
+        self.controls
+            .get(id)
+            .and_then(Value::as_bool)
+            .unwrap_or(matches!(self.default(id), Some(CtrlDefault::Bool(true))))
+    }
+    pub fn text(&self, id: &str) -> &str {
+        match (self.controls.get(id).and_then(Value::as_str), self.default(id)) {
+            (Some(s), _) => s,
+            (None, Some(CtrlDefault::Text(t))) => t,
+            _ => "",
         }
-        for c in self.algo.controls {
-            if c.id == id {
-                if let CtrlDefault::Bool(b) = c.default {
-                    return b;
-                }
+    }
+    /// Replace every block by its unrounded average, as whole pixel values.
+    pub fn flatten(&mut self) {
+        for y in 0..self.bh {
+            for x in 0..self.bw {
+                let r = self.rect(x, y);
+                self.fill(r, self.mean(r).map(f64::round_ties_even));
             }
         }
-        false
     }
-    pub fn text(&self, id: &str) -> String {
-        if let Some(s) = self.c.get(id).and_then(|v| v.as_str()) {
-            return s.to_string();
+    /// Pixel rectangle of a block: x0, x1, y0, y1.
+    #[inline]
+    pub fn rect(&self, x: usize, y: usize) -> (usize, usize, usize, usize) {
+        let (x0, y0) = (x * self.b, y * self.b);
+        (x0, (x0 + self.b).min(self.w), y0, (y0 + self.b).min(self.h))
+    }
+    /// Block centre in pixels; a one-pixel block is addressed by its corner.
+    #[inline]
+    pub fn centre(&self, x: usize, y: usize) -> (f64, f64) {
+        if self.b == 1 {
+            return (x as f64, y as f64);
         }
-        for c in self.algo.controls {
-            if c.id == id {
-                if let CtrlDefault::Text(t) = c.default {
-                    return t.to_string();
-                }
+        let b = self.b as f64;
+        (x as f64 * b + b / 2.0, y as f64 * b + b / 2.0)
+    }
+    #[inline]
+    pub fn at(&self, x: usize, y: usize) -> Rgb {
+        let i = (y * self.w + x) * 3;
+        [self.px[i] as f64, self.px[i + 1] as f64, self.px[i + 2] as f64]
+    }
+    /// Unrounded average colour of a pixel rectangle.
+    pub fn mean(&self, (x0, x1, y0, y1): (usize, usize, usize, usize)) -> Rgb {
+        let mut s = [0u64; 3];
+        for y in y0..y1 {
+            for p in self.px[(y * self.w + x0) * 3..(y * self.w + x1) * 3].as_chunks::<3>().0 {
+                s[0] += p[0] as u64;
+                s[1] += p[1] as u64;
+                s[2] += p[2] as u64;
             }
         }
-        String::new()
+        let n = ((x1 - x0) * (y1 - y0)) as f64;
+        s.map(|v| v as f64 / n)
     }
+    /// Block colour: the average with whole channels.
     #[inline]
-    pub fn lum(&self, i: usize) -> f32 {
-        let p = self.px[i];
-        luma(p[0], p[1], p[2])
+    pub fn get(&self, x: usize, y: usize) -> Rgb {
+        if self.b == 1 {
+            return self.at(x, y);
+        }
+        self.mean(self.rect(x, y)).map(round)
     }
-    /// Pick a palette colour after shifting the pixel by an ordered threshold t in [0,1).
-    #[inline]
-    pub fn pick_t(&mut self, i: usize, t: f32) -> [u8; 3] {
-        let s = (t - 0.5) * self.pal.spread;
-        let p = self.px[i];
-        let k = self.pal.idx([p[0] + s, p[1] + s, p[2] + s]);
-        self.pal.rgb[k]
-    }
-    pub fn ordered(&mut self, t: impl Fn(usize, usize) -> f32) -> Vec<[u8; 3]> {
-        let mut out = vec![[0u8; 3]; self.w * self.h];
-        for y in 0..self.h {
-            for x in 0..self.w {
-                let i = y * self.w + x;
-                out[i] = self.pick_t(i, t(x, y));
+    pub fn fill(&mut self, (x0, x1, y0, y1): (usize, usize, usize, usize), c: Rgb) {
+        let c = c.map(|v| round(v).clamp(0.0, 255.0) as u8);
+        for y in y0..y1 {
+            for p in self.px[(y * self.w + x0) * 3..(y * self.w + x1) * 3].as_chunks_mut::<3>().0 {
+                *p = c;
             }
         }
-        out
     }
-    /// Two-tone cell rendering: "ink" a step darker than the local colour, "paper" a step lighter.
     #[inline]
-    pub fn tone(&mut self, c: [f32; 3], ink: bool) -> [u8; 3] {
-        let s = self.pal.spread * if ink { -0.5 } else { 0.5 };
-        let k = self.pal.idx([c[0] + s, c[1] + s, c[2] + s]);
-        self.pal.rgb[k]
+    pub fn put(&mut self, x: usize, y: usize, c: Rgb) {
+        self.fill(self.rect(x, y), c);
     }
-    pub fn contrast(&mut self, amount: f32) {
-        if amount == 1.0 {
+    /// Add error to every pixel of a block; positions outside the image are ignored.
+    pub fn add(&mut self, x: i64, y: i64, e: Rgb, rounding: fn(f64) -> f64) {
+        if x < 0 || y < 0 || x >= self.bw as i64 || y >= self.bh as i64 {
             return;
         }
-        for p in self.px.iter_mut() {
-            for ch in p.iter_mut() {
-                *ch = (*ch - 128.0) * amount + 128.0;
+        let (x0, x1, y0, y1) = self.rect(x as usize, y as usize);
+        for y in y0..y1 {
+            for p in self.px[(y * self.w + x0) * 3..(y * self.w + x1) * 3].as_chunks_mut::<3>().0 {
+                for (v, d) in p.iter_mut().zip(e) {
+                    *v = rounding(*v as f64 + d).clamp(0.0, 255.0) as u8;
+                }
             }
         }
     }
-    pub fn add_bias(&mut self, i: usize, v: f32) {
-        let p = &mut self.px[i];
-        p[0] += v;
-        p[1] += v;
-        p[2] += v;
+    /// Blocks darker than the Luminance Threshold go straight to the darkest colour.
+    #[inline]
+    pub fn masked(&self, c: Rgb) -> bool {
+        self.lt > 0.0 && lum(c) < self.lt
     }
-}
-
-/// Triangle wave in [0,1): spends equal time at every threshold, so tones stay faithful.
-#[inline]
-pub(crate) fn tri(v: f32) -> f32 {
-    (1.0 - (2.0 * v.rem_euclid(1.0) - 1.0).abs()).min(0.999)
+    /// Recolour blocks in reading order.
+    pub fn each(&mut self, mut f: impl FnMut(&Self, usize, usize, Rgb) -> Rgb) {
+        for y in 0..self.bh {
+            for x in 0..self.bw {
+                let c = f(self, x, y, self.get(x, y));
+                self.put(x, y, c);
+            }
+        }
+    }
+    /// Like `each`, with the dark mask applied first.
+    pub fn each_masked(&mut self, mut f: impl FnMut(&Self, usize, usize, Rgb) -> Rgb) {
+        let dark = self.pal.darkest();
+        self.each(|s, x, y, c| if s.masked(c) { dark } else { f(s, x, y, c) });
+    }
+    /// Threshold patterns: `t` in 0..1 per block, weighted by the Luminance Threshold.
+    pub fn pattern(&mut self, mut t: impl FnMut(&Self, usize, usize, Rgb) -> f64) {
+        let weight = self.lt * self.pal.steps() / 255.0;
+        self.each(|s, x, y, c| s.pal.level(c, t(s, x, y, c) * weight));
+    }
 }
 
 // ------------------------------------------------------------------ entry point
 
 pub fn process(img: &RgbaImage, p: &DitherParams) -> RgbaImage {
     let Some(algo) = algorithms::find(p.style) else { return img.clone() };
-    if algo.id == "none" {
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    if algo.id == "none" || w == 0 || h == 0 {
         return img.clone();
     }
-    let (ow, oh) = (img.width() as usize, img.height() as usize);
-    if ow == 0 || oh == 0 {
-        return img.clone();
-    }
-    let factor = if algo.dpi { (p.scale / 50.0).clamp(0.02, 1.0) } else { 1.0 };
-    let w = ((ow as f32 * factor).round() as usize).max(1);
-    let h = ((oh as f32 * factor).round() as usize).max(1);
-    let mut px = downsample(img, w, h);
-    if algo.lum {
-        let bias = (50.0 - p.luminance_threshold) * 1.28;
-        if bias != 0.0 {
-            for q in px.iter_mut() {
-                q[0] += bias;
-                q[1] += bias;
-                q[2] += bias;
-            }
-        }
-    }
-    let mut ctx = W { w, h, px, pal: Pal::new(p.palette, p.ordered_cycling), c: p.controls, algo };
-    let out = run_style(&mut ctx);
-    // upscale nearest-neighbour, keep original alpha
-    let mut res = RgbaImage::new(ow as u32, oh as u32);
-    let src = img.as_raw();
-    let dst: &mut [u8] = &mut res;
-    for y in 0..oh {
-        let sy = (y * h / oh).min(h - 1);
-        for x in 0..ow {
-            let sx = (x * w / ow).min(w - 1);
-            let c = out[sy * w + sx];
-            let k = (y * ow + x) * 4;
-            dst[k] = c[0];
-            dst[k + 1] = c[1];
-            dst[k + 2] = c[2];
-            dst[k + 3] = src[k + 3];
-        }
-    }
-    res
-}
-
-fn downsample(img: &RgbaImage, w: usize, h: usize) -> Vec<[f32; 3]> {
-    let (ow, oh) = (img.width() as usize, img.height() as usize);
-    let raw = img.as_raw();
-    let mut out = vec![[0f32; 3]; w * h];
-    if w == ow && h == oh {
-        for i in 0..w * h {
-            out[i] = [raw[i * 4] as f32, raw[i * 4 + 1] as f32, raw[i * 4 + 2] as f32];
-        }
-        return out;
-    }
-    for y in 0..h {
-        let y0 = y * oh / h;
-        let y1 = ((y + 1) * oh / h).max(y0 + 1).min(oh);
-        for x in 0..w {
-            let x0 = x * ow / w;
-            let x1 = ((x + 1) * ow / w).max(x0 + 1).min(ow);
-            let mut s = [0f32; 3];
-            let mut n = 0f32;
-            for yy in y0..y1 {
-                for xx in x0..x1 {
-                    let k = (yy * ow + xx) * 4;
-                    s[0] += raw[k] as f32;
-                    s[1] += raw[k + 1] as f32;
-                    s[2] += raw[k + 2] as f32;
-                    n += 1.0;
-                }
-            }
-            out[y * w + x] = [s[0] / n, s[1] / n, s[2] / n];
-        }
+    let red = if p.reduction > 0.0 { (p.reduction as f64).min(1.0) } else { 1.0 };
+    let b = if algo.dpi { round(block_size(p.scale) as f64 * red).max(1.0) as usize } else { 1 };
+    let mut work = Work {
+        w,
+        h,
+        b,
+        bw: w.div_ceil(b),
+        bh: h.div_ceil(b),
+        px: img.pixels().flat_map(|q| [q[0], q[1], q[2]]).collect(),
+        pal: Pal::new(p.palette, p.ordered_cycling),
+        lt: p.luminance_threshold as f64,
+        red,
+        controls: p.controls,
+        algo,
+    };
+    styles::run(&mut work, algo.id);
+    // the source keeps its transparency
+    let mut out = img.clone();
+    for (o, c) in out.pixels_mut().zip(work.px.as_chunks::<3>().0) {
+        o.0[..3].copy_from_slice(c);
     }
     out
-}
-
-fn run_style(c: &mut W) -> Vec<[u8; 3]> {
-    let st = |c: &W| c.num("errorStrength") / 100.0;
-    let fs = norm(&[(1, 0, 7.), (-1, 1, 3.), (0, 1, 5.), (1, 1, 1.)], 16.);
-    match c.algo.id {
-        "color-separation" => c.ordered(|_, _| 0.5),
-        // ---------------- error diffusion
-        "artifact-modulation" => {
-            let (s, serp) = (st(c), c.flag("serpentine"));
-            diffuse(c, &[(1, 0, 0.25), (-1, 1, 0.25), (0, 1, 0.25), (1, 1, 0.25)], serp, s)
-        }
-        "atkinson" => {
-            let wgt = 1.0 / (8.0 * c.num("errorReduction").max(0.1));
-            let serp = c.flag("serpentine");
-            diffuse(c, &[(1, 0, wgt), (2, 0, wgt), (-1, 1, wgt), (0, 1, wgt), (1, 1, wgt), (0, 2, wgt)], serp, 1.0)
-        }
-        "burkes" => {
-            let (s, serp) = (st(c), c.flag("serpentine"));
-            diffuse(
-                c,
-                &norm(&[(1, 0, 8.), (2, 0, 4.), (-2, 1, 2.), (-1, 1, 4.), (0, 1, 8.), (1, 1, 4.), (2, 1, 2.)], 32.),
-                serp,
-                s,
-            )
-        }
-        "floyd-steinberg" => {
-            let serp = c.flag("serpentine");
-            diffuse(c, &fs, serp, 1.0)
-        }
-        "jarvis-judice-ninke" => {
-            let (s, serp) = (st(c), c.flag("serpentine"));
-            diffuse(c, &norm(&JJN, 48.), serp, s)
-        }
-        "stucki" => {
-            let (s, serp) = (st(c), c.flag("serpentine"));
-            diffuse(c, &norm(&STUCKI, 42.), serp, s)
-        }
-        "sierra" => {
-            let (s, serp) = (st(c), c.flag("serpentine"));
-            diffuse(
-                c,
-                &norm(
-                    &[
-                        (1, 0, 5.),
-                        (2, 0, 3.),
-                        (-2, 1, 2.),
-                        (-1, 1, 4.),
-                        (0, 1, 5.),
-                        (1, 1, 4.),
-                        (2, 1, 2.),
-                        (-1, 2, 2.),
-                        (0, 2, 3.),
-                        (1, 2, 2.),
-                    ],
-                    32.,
-                ),
-                serp,
-                s,
-            )
-        }
-        "two-row-sierra" => {
-            let (s, serp) = (st(c), c.flag("serpentine"));
-            diffuse(
-                c,
-                &norm(&[(1, 0, 4.), (2, 0, 3.), (-2, 1, 1.), (-1, 1, 2.), (0, 1, 3.), (1, 1, 2.), (2, 1, 1.)], 16.),
-                serp,
-                s,
-            )
-        }
-        "sierra-lite" => {
-            let (s, serp) = (st(c), c.flag("serpentine"));
-            diffuse(c, &norm(&[(1, 0, 2.), (-1, 1, 1.), (0, 1, 1.)], 4.), serp, s)
-        }
-        "stevenson-arce" => {
-            let (s, serp) = (st(c), c.flag("serpentine"));
-            diffuse(
-                c,
-                &norm(
-                    &[
-                        (2, 0, 32.),
-                        (-3, 1, 12.),
-                        (-1, 1, 26.),
-                        (1, 1, 30.),
-                        (3, 1, 16.),
-                        (-2, 2, 12.),
-                        (0, 2, 26.),
-                        (2, 2, 12.),
-                        (-3, 3, 5.),
-                        (-1, 3, 12.),
-                        (1, 3, 12.),
-                        (3, 3, 5.),
-                    ],
-                    200.,
-                ),
-                serp,
-                s,
-            )
-        }
-        "gaussian" => gaussian(c),
-        "ostromukhov" => ostromukhov(c),
-        "cracked-diffuse" => cracked(c),
-        "fractal-diffuse" => fractal(c),
-        "vortex-diffusion" => vortex_diffusion(c),
-        // ---------------- glitch
-        "artifact-modulation-glitch" => artifact_glitch(c),
-        "atkinson-line-modulation" => {
-            let m = c.num("modulationStrength");
-            let hb = c.num("horizontalBias") / 5.0;
-            for y in 0..c.h {
-                let off = (y as f32 * 0.9).sin() * m * 4.0;
-                for x in 0..c.w {
-                    let i = y * c.w + x;
-                    c.add_bias(i, off);
-                }
-            }
-            let k = 1.0 / 8.0;
-            diffuse(
-                c,
-                &[(1, 0, k * hb), (2, 0, k * hb), (-1, 1, k), (0, 1, k), (1, 1, k), (0, 2, k / hb.max(0.2))],
-                false,
-                1.0,
-            )
-        }
-        "atkinson-vhs" => atkinson_vhs(c),
-        "contrast-aware-x" => contrast_aware(c, true),
-        "contrast-aware-y" => contrast_aware(c, false),
-        "glitch" => glitch(c, &fs),
-        "modulated-diffuse-x" | "modulated-diffuse-y" => {
-            let a = 1.0 + (c.num("lineScale") - 1.0) * 0.08;
-            c.contrast(a);
-            let vertical = c.algo.id.ends_with('x');
-            line_diffuse(c, vertical, 1.0, 0.0, false)
-        }
-        "ordered-modulation" => {
-            let ls = c.num("lineScale").max(1.0);
-            let m = bayer(4);
-            c.ordered(|x, y| {
-                let b = m[(y % 4) * 4 + x % 4];
-                let line = 0.5 + 0.5 * (2.0 * PI * y as f32 / (ls * 2.0)).sin();
-                (b * 0.6 + line * 0.4).fract()
-            })
-        }
-        "smooth-diffuse" => smooth_diffuse(c),
-        "stucki-diffusion-lines" => {
-            let e = 1.0 + (c.num("lineEmphasis") - 1.0) * 0.3;
-            let k: Vec<(i32, i32, f32)> =
-                STUCKI.iter().map(|&(dx, dy, wt)| (dx, dy, if dy == 0 { wt * e } else { wt / e })).collect();
-            let sum: f32 = k.iter().map(|t| t.2).sum();
-            let k: Vec<(i32, i32, f32)> = k.into_iter().map(|(a, b, wt)| (a, b, wt / sum)).collect();
-            diffuse(c, &k, false, 1.0)
-        }
-        "uniform-modulation-x" | "uniform-modulation-y" => {
-            let vertical = c.algo.id.ends_with('x');
-            let a = 1.0 + (c.num("lineScale") - 1.0) * 0.08;
-            c.contrast(a);
-            let bleed = c.num("bleedFraction") / 100.0;
-            let smooth = c.flag("smoothingFactor");
-            line_diffuse(c, vertical, 1.0, bleed, smooth)
-        }
-        "wave-modulation-x" | "wave-modulation-y" => {
-            let vertical = c.algo.id.ends_with('x');
-            let f = c.num("frequency");
-            let a = c.num("amplitude") * 1.28;
-            let (w, h) = (c.w, c.h);
-            for y in 0..h {
-                for x in 0..w {
-                    let ph = if vertical { x as f32 / w as f32 } else { y as f32 / h as f32 };
-                    c.add_bias(y * w + x, (2.0 * PI * ph * f).sin() * a);
-                }
-            }
-            line_diffuse(c, vertical, 1.0, 0.0, false)
-        }
-        "waveform" => waveform(c),
-        "waveform-alt" => {
-            let blend = (c.num("modulationBlend") / 20.0).clamp(0.05, 1.0);
-            let m = bayer(4);
-            let lums: Vec<f32> = (0..c.w * c.h).map(|i| c.lum(i) / 255.0).collect();
-            let w = c.w;
-            c.ordered(|x, y| {
-                let l = lums[y * w + x];
-                let band = tri(y as f32 / 6.0 + l * 3.0);
-                let b = m[(y % 4) * 4 + x % 4];
-                b * (1.0 - blend) + band * blend
-            })
-        }
-        // ---------------- ordered
-        "bayer-matrix" => {
-            let n = matrix_n(&c.text("matrixSize"));
-            let m = bayer(n);
-            c.ordered(|x, y| m[(y % n) * n + x % n])
-        }
-        "bayer-void" => {
-            let warp = c.num("warpIntensity") / 10.0;
-            let m = bayer(8);
-            c.ordered(|x, y| {
-                let xs = (x as f32 + (y as f32 * 0.08).sin() * warp).round() as i64;
-                m[(y % 8) * 8 + xs.rem_euclid(8) as usize]
-            })
-        }
-        "bit-tone" => {
-            let cell = c.num("dotSize").max(1.0) * 4.0;
-            c.ordered(|x, y| spot_round(x as f32 / cell, y as f32 / cell))
-        }
-        "mosaic" => mosaic(c),
-        "random-ordered" => c.ordered(|x, y| hash2(x as i32, y as i32, 11)),
-        // ---------------- patterned
-        "block-tone" => {
-            let cell = c.num("dotSize").max(2.0);
-            c.ordered(|x, y| spot_round(x as f32 / cell, y as f32 / cell))
-        }
-        "camo" => camo(c),
-        "checkers" => {
-            let s = match c.text("checkersSize").as_str() {
-                "small" => 2,
-                "large" => 10,
-                _ => 6,
-            };
-            c.ordered(|x, y| if ((x / s) + (y / s)) % 2 == 0 { 0.3 } else { 0.7 })
-        }
-        "circle-grid" => shape_grid(c, Shape::Circle),
-        "diamond-grid" => shape_grid(c, Shape::Diamond),
-        "heart-grid" => shape_grid(c, Shape::Heart),
-        "square-mosaic" => shape_grid(c, Shape::Square),
-        "crosshatch" => crosshatch(c),
-        "diamond" => {
-            let p = c.num("period").max(1.0) * 2.0;
-            c.ordered(|x, y| {
-                let u = (x as f32 % p) - p / 2.0;
-                let v = (y as f32 % p) - p / 2.0;
-                ((u.abs() + v.abs()) / p).min(0.999)
-            })
-        }
-        "gridlock-traffic" => c.ordered(|x, y| {
-            let tri = |v: f32| 1.0 - (2.0 * v - 1.0).abs();
-            let a = ((x + y) % 8) as f32 / 8.0;
-            let b = ((x as i64 - y as i64).rem_euclid(8)) as f32 / 8.0;
-            ((tri(a) + tri(b)) / 2.0).min(0.999)
-        }),
-        "pop-tone" => pop_tone(c),
-        "print-pattern" => {
-            let cell = c.num("dotScale").max(3.0);
-            let (sa, ca) = (PI / 4.0).sin_cos();
-            c.ordered(|x, y| {
-                let u = (x as f32 * ca - y as f32 * sa) / cell;
-                let v = (x as f32 * sa + y as f32 * ca) / cell;
-                (0.5 + 0.25 * ((2.0 * PI * u).cos() + (2.0 * PI * v).cos())).clamp(0.0, 0.999)
-            })
-        }
-        "stippling" => {
-            let d = c.num("dotDensity");
-            let block = if d < 8.0 { 2 } else { 1 };
-            c.ordered(|x, y| hash2((x / block) as i32, (y / block) as i32, 23 + d as u32))
-        }
-        // ---------------- polygon
-        "hexa-poly" => {
-            let r = cell_size(c) * 0.75;
-            flat_cells(c, |x, y| {
-                let (q, rr) = hex_cell(x, y, r);
-                key3(q, rr, 0)
-            })
-        }
-        "penta-poly" => {
-            let r = cell_size(c) * 0.75;
-            let vertical = c.flag("vertical");
-            flat_cells(c, |x, y| {
-                let (q, rr) = hex_cell(x, y, r);
-                let (cx, cy) = hex_center(q, rr, r);
-                let half = if vertical { (x as f32 + 0.5 < cx) as i32 } else { (y as f32 + 0.5 < cy) as i32 };
-                key3(q, rr, half)
-            })
-        }
-        "tri-poly" => {
-            let b = cell_size(c) * 1.2;
-            flat_cells(c, |x, y| tri_cell(x, y, b, b * 0.866))
-        }
-        "low-poly" => {
-            let b = cell_size(c) * 1.5;
-            match c.text("triangleType").as_str() {
-                "pyramid" => flat_cells(c, |x, y| tri_cell(x, y, b, b * 0.866)),
-                "golden-triangle" => flat_cells(c, |x, y| tri_cell(x, y, b, b * 1.539)),
-                "arrowhead" => flat_cells(c, |x, y| tri_cell(x, y, b, b * 0.363)),
-                "sawtooth" => flat_cells(c, |x, y| rect_split(x, y, b, b)),
-                "half-equilateral" => flat_cells(c, |x, y| rect_split(x, y, b, b * 0.577)),
-                _ => flat_cells(c, |x, y| tri_cell(x, y, b, b)),
-            }
-        }
-        // ---------------- special effects
-        "beehive" => beehive(c),
-        "diagonal" => sobel_wire(c),
-        "displace-contour" => displace_contour(c),
-        "dotted-lines" => dotted_lines(c),
-        "noise" => c.ordered(|x, y| hash2(x as i32, y as i32, 97)),
-        "orb-diffuse-x" | "orb-diffuse-y" | "orb-diffuse" | "orb-matrix" => orbs(c, &fs),
-        "radial-burst" => {
-            let d = c.num("divisor").max(1.0) * 2.0;
-            let (cx, cy) = (c.w as f32 / 2.0, c.h as f32 / 2.0);
-            c.ordered(|x, y| {
-                let r = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt();
-                tri(r / (d * 2.0))
-            })
-        }
-        "radial-peaks" => radial_peaks(c),
-        "sine-distort" => {
-            let (fa, fb) = (c.num("freqA"), c.num("freqB"));
-            let (sa, ca) = c.num("angle").to_radians().sin_cos();
-            let span = c.w.max(c.h) as f32;
-            c.ordered(|x, y| {
-                let u = x as f32 * ca - y as f32 * sa;
-                let v = x as f32 * sa + y as f32 * ca;
-                (0.5 + 0.24 * ((2.0 * PI * u * fa / span).sin() + (2.0 * PI * v * fb / span).sin())).clamp(0.0, 0.999)
-            })
-        }
-        "sine-wave-modulation" => {
-            let f = c.num("waveFrequency");
-            let a = c.num("waveThreshold") * 3.0;
-            let (w, h) = (c.w, c.h);
-            for y in 0..h {
-                for x in 0..w {
-                    c.add_bias(y * w + x, (2.0 * PI * x as f32 * f / w as f32 + y as f32 * 0.05).sin() * a);
-                }
-            }
-            let m = bayer(4);
-            c.ordered(|x, y| m[(y % 4) * 4 + x % 4])
-        }
-        "thresholder" => {
-            let f = c.num("modulationFrequency");
-            let h = c.h as f32;
-            c.ordered(move |_, y| 0.5 + 0.35 * (2.0 * PI * y as f32 * f * 4.0 / h).sin())
-        }
-        "topography" => topography(c),
-        "vortex" => vortex(c),
-        "wave" => {
-            let f = c.num("frequency");
-            c.ordered(|x, y| {
-                let yy = y as f32 + (x as f32 * f * 0.02).sin() * f;
-                let v = (yy / 6.0).rem_euclid(1.0);
-                (1.0 - (2.0 * v - 1.0).abs()).min(0.999)
-            })
-        }
-        _ => c.ordered(|_, _| 0.5),
-    }
 }

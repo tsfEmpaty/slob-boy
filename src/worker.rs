@@ -1,6 +1,6 @@
 //! Background rendering so the window never freezes while effects run.
 
-use crate::pipeline::{render, Project};
+use crate::pipeline::{render_preview, Project};
 use crate::video::{self, VideoInfo};
 use image::RgbaImage;
 use std::path::PathBuf;
@@ -18,6 +18,8 @@ pub struct Job {
     pub project: Project,
     pub time: f32,
     pub quality: f32,
+    /// Width of the media at full size; video frames may be decoded smaller.
+    pub full_width: u32,
 }
 
 pub struct JobResult {
@@ -70,7 +72,8 @@ impl Worker {
                     };
                     let res = match src {
                         Ok(img) => {
-                            let out = render(&img, &job.project, job.time, job.quality);
+                            let reduction = img.width() as f32 / job.full_width.max(1) as f32;
+                            let out = render_preview(&img, &job.project, job.time, job.quality, reduction);
                             JobResult {
                                 id: job.id,
                                 image: Some(out),
@@ -91,12 +94,12 @@ impl Worker {
         Worker { tx, rx, next: 1, pending: 0, busy: false }
     }
 
-    pub fn submit(&mut self, source: Source, project: Project, time: f32, quality: f32) -> u64 {
+    pub fn submit(&mut self, source: Source, project: Project, time: f32, quality: f32, full_width: u32) -> u64 {
         let id = self.next;
         self.next += 1;
         self.pending = id;
         self.busy = true;
-        let _ = self.tx.send(Job { id, source, project, time, quality });
+        let _ = self.tx.send(Job { id, source, project, time, quality, full_width });
         id
     }
 

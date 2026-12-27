@@ -3,7 +3,7 @@
 
 use crate::algorithms::{self, ALGOS};
 use crate::dither::{process, Controls, DitherParams};
-use crate::pipeline::{render, EffectSettings, Kind, Project};
+use crate::pipeline::{render, render_preview, EffectSettings, Kind, Project};
 use image::{Rgba, RgbaImage};
 
 fn sample(w: u32, h: u32) -> RgbaImage {
@@ -44,6 +44,7 @@ fn every_style_runs() {
                     scale,
                     luminance_threshold: 50.0,
                     controls: &controls,
+                    reduction: 1.0,
                 };
                 let out = process(&img, &p);
                 assert_eq!(out.dimensions(), img.dimensions(), "{}", a.id);
@@ -89,17 +90,17 @@ fn every_effect_runs() {
         }
     }
     for q in [1.0, 0.5] {
-        let out = render(&img, &proj, 1.5, q);
+        let out = render_preview(&img, &proj, 1.5, q, 1.0);
         assert_eq!(out.dimensions(), img.dimensions());
     }
     // halftone in both modes, rotated
     let mut p2 = Project::default();
     p2.transform.rotation = 1;
     p2.dither_mut().category = "halftone".into();
-    let out = render(&img, &p2, 0.0, 1.0);
+    let out = render(&img, &p2, 0.0);
     assert_eq!(out.dimensions(), (60, 80));
     p2.dither_mut().halftone.mode = "cmyk".into();
-    let out = render(&img, &p2, 0.0, 1.0);
+    let out = render(&img, &p2, 0.0);
     assert_eq!(out.dimensions(), (60, 80));
 }
 
@@ -119,6 +120,7 @@ fn contact_sheet() {
             scale: 45.0,
             luminance_threshold: 50.0,
             controls: &controls,
+            reduction: 1.0,
         };
         let out = process(&img, &p);
         let (cx, cy) = ((i as u32 % cols) * 164 + 2, (i as u32 / cols) * 114 + 2);
@@ -127,6 +129,58 @@ fn contact_sheet() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("shots");
     let _ = std::fs::create_dir_all(&dir);
     sheet.save(dir.join("styles.png")).unwrap();
+}
+
+fn dither(img: &RgbaImage, style: &str, palette: &[[u8; 3]], scale: f32, lt: f32, reduction: f32) -> RgbaImage {
+    let controls = algorithms::default_controls(algorithms::find(style).unwrap());
+    let ordered_cycling = false;
+    process(
+        img,
+        &DitherParams {
+            style,
+            palette,
+            ordered_cycling,
+            scale,
+            luminance_threshold: lt,
+            controls: &controls,
+            reduction,
+        },
+    )
+}
+
+#[test]
+fn extreme_inputs_run() {
+    for a in ALGOS {
+        for (w, h) in [(1, 1), (1, 40), (33, 2)] {
+            for pal in [&[][..], &[[90, 10, 200]][..], &[[7, 7, 7]; 5][..]] {
+                for scale in [-5.0, 1.0, 50.0, 400.0] {
+                    let out = dither(&sample(w, h), a.id, pal, scale, 100.0, 0.3);
+                    assert_eq!(out.dimensions(), (w, h), "{}", a.id);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn scale_sets_flat_blocks_and_previews_shrink_them() {
+    let pal = [[0, 0, 0], [255, 255, 255]];
+    for (scale, reduction, side) in [(45.0, 1.0, 6), (50.0, 1.0, 1), (41.0, 0.5, 5)] {
+        let out = dither(&sample(61, 47), "floyd-steinberg", &pal, scale, 0.0, reduction);
+        assert!(out.enumerate_pixels().all(|(x, y, p)| p == out.get_pixel(x / side * side, y / side * side)));
+        let last = out.get_pixel(0, 0);
+        assert!(out.pixels().any(|p| p != last), "both colours are used");
+    }
+}
+
+#[test]
+fn dark_mask_and_transparency() {
+    let img = RgbaImage::from_pixel(12, 12, Rgba([40, 40, 40, 77]));
+    let pal = [[200, 200, 200], [9, 9, 9]];
+    let masked = dither(&img, "floyd-steinberg", &pal, 50.0, 41.0, 1.0);
+    assert!(masked.pixels().all(|p| p.0 == [9, 9, 9, 77]));
+    let open = dither(&img, "floyd-steinberg", &pal, 50.0, 0.0, 1.0);
+    assert!(open.pixels().any(|p| p.0 == [200, 200, 200, 77]));
 }
 
 #[test]

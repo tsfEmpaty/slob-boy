@@ -30,20 +30,9 @@ pub struct Ctrl {
     pub tip: &'static str,
 }
 
-const fn slider(
-    id: &'static str,
-    label: &'static str,
-    min: f64,
-    max: f64,
-    step: f64,
-    def: f64,
-    tip: &'static str,
-) -> Ctrl {
-    Ctrl { id, label, kind: CtrlKind::Slider, min, max, step, default: CtrlDefault::Num(def), shuffle: None, tip }
-}
-/// Slider with a custom randomize range; one argument per catalogue column.
+/// One argument per catalogue column.
 #[allow(clippy::too_many_arguments)]
-const fn slider_s(
+const fn slider(
     id: &'static str,
     label: &'static str,
     min: f64,
@@ -146,7 +135,7 @@ const SERP_F: Ctrl = toggle(
     false,
     "Alternate scan direction on every row to reduce directional artifacts",
 );
-const STRENGTH: Ctrl = slider_s(
+const STRENGTH: Ctrl = slider(
     "errorStrength",
     "Error Strength",
     0.0,
@@ -156,16 +145,27 @@ const STRENGTH: Ctrl = slider_s(
     (50.0, 150.0),
     "Lower = more contrast, higher = more diffusion",
 );
-const LINE_SCALE_1_20: Ctrl = slider("lineScale", "Line Scale", 1.0, 20.0, 1.0, 1.0, "Contrast and line intensity");
+const LINE_SCALE_1_20: Ctrl =
+    slider("lineScale", "Line Scale", 1.0, 20.0, 1.0, 1.0, (3.0, 12.0), "Contrast and line intensity");
 const MATRIX: &[(&str, &str)] =
     &[("2x2", "2x2 (Coarse)"), ("4x4", "4x4 (Standard)"), ("8x8", "8x8 (Fine)"), ("16x16", "16x16 (Very Fine)")];
-const ORB_COUNT: Ctrl = slider("orbCount", "Orb Count", 1.0, 50.0, 1.0, 8.0, "Number of soft white orbs");
-const ORB_SIZE: Ctrl = slider("orbSize", "Orb Size", 10.0, 400.0, 10.0, 80.0, "Base radius of orbs in pixels");
-const ORB_INT: Ctrl =
-    slider("orbIntensity", "Orb Intensity", 0.0, 100.0, 5.0, 60.0, "How strongly the orbs brighten toward white");
-const ORB_RAND: Ctrl = slider("orbRandom", "Orb Random", 0.0, 100.0, 1.0, 0.0, "Randomizes orb placement");
+const ORB_COUNT: Ctrl = slider("orbCount", "Orb Count", 1.0, 50.0, 1.0, 8.0, (3.0, 20.0), "Number of soft white orbs");
+const ORB_SIZE: Ctrl =
+    slider("orbSize", "Orb Size", 10.0, 400.0, 10.0, 80.0, (30.0, 200.0), "Base radius of orbs in pixels");
+const ORB_INT: Ctrl = slider(
+    "orbIntensity",
+    "Orb Intensity",
+    0.0,
+    100.0,
+    5.0,
+    60.0,
+    (20.0, 80.0),
+    "How strongly the orbs brighten toward white",
+);
+const ORB_RAND: Ctrl =
+    slider("orbRandom", "Orb Random", 0.0, 100.0, 1.0, 0.0, (0.0, 100.0), "Randomizes orb placement");
 const ORB_OFF: Ctrl =
-    slider("orbOffset", "Orb Offset", -100.0, 100.0, 1.0, 0.0, "Slides all orbs along the chosen axis");
+    slider("orbOffset", "Orb Offset", -100.0, 100.0, 1.0, 0.0, (-50.0, 50.0), "Slides all orbs along the chosen axis");
 const ORB_VERT: Ctrl =
     toggle("orbVertical", "Orb Direction", false, "Off = offset moves orbs left/right, on = up/down");
 
@@ -222,7 +222,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         [
             SERP_F,
-            slider_s(
+            slider(
                 "errorReduction",
                 "Error Reduction",
                 0.5,
@@ -254,7 +254,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider_s(
+        [slider(
             "cracked",
             "Cracked",
             0.0,
@@ -285,7 +285,16 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("strength", "Strength", 0.0, 100.0, 1.0, 75.0, "0 = no error propagation, 100 = full propagation"),]
+        [slider(
+            "strength",
+            "Strength",
+            0.0,
+            100.0,
+            1.0,
+            75.0,
+            (40.0, 90.0),
+            "0 = no error propagation, 100 = full propagation"
+        ),]
     ),
     algo!(
         "gaussian",
@@ -304,6 +313,7 @@ pub static ALGOS: &[Algo] = &[
                 20.0,
                 1.0,
                 1.0,
+                (3.0, 12.0),
                 "Higher values create more diffuse, organic patterns"
             ),
             STRENGTH,
@@ -396,8 +406,17 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         [
-            slider("twistStrength", "Twist Strength", -100.0, 100.0, 5.0, 0.0, "Controls the spiral tightness"),
-            slider("spiralFrequency", "Spiral Frequency", 1.0, 10.0, 1.0, 5.0, "Number of spiral arms"),
+            slider(
+                "twistStrength",
+                "Twist Strength",
+                -100.0,
+                100.0,
+                5.0,
+                0.0,
+                (-50.0, 50.0),
+                "Controls the spiral tightness"
+            ),
+            slider("spiralFrequency", "Spiral Frequency", 1.0, 10.0, 1.0, 5.0, (3.0, 8.0), "Number of spiral arms"),
         ]
     ),
     // ---------------- glitch effects
@@ -410,7 +429,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("lineScale", "Line Scale", 1.0, 10.0, 1.0, 5.0, "Height of the glitch bands"),]
+        [slider("lineScale", "Line Scale", 1.0, 10.0, 1.0, 5.0, (3.0, 8.0), "Height of the glitch bands"),]
     ),
     algo!(
         "atkinson-line-modulation",
@@ -422,8 +441,26 @@ pub static ALGOS: &[Algo] = &[
         true,
         false,
         [
-            slider("modulationStrength", "Modulation Strength", 1.0, 10.0, 1.0, 5.0, "Strength of the line modulation"),
-            slider("horizontalBias", "Horizontal Bias", 1.0, 10.0, 1.0, 5.0, "Horizontal error diffusion emphasis"),
+            slider(
+                "modulationStrength",
+                "Modulation Strength",
+                1.0,
+                10.0,
+                1.0,
+                5.0,
+                (3.0, 8.0),
+                "Strength of the line modulation"
+            ),
+            slider(
+                "horizontalBias",
+                "Horizontal Bias",
+                1.0,
+                10.0,
+                1.0,
+                5.0,
+                (3.0, 8.0),
+                "Horizontal error diffusion emphasis"
+            ),
         ]
     ),
     algo!(
@@ -435,7 +472,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("lineCount", "Line Count", 1.0, 20.0, 1.0, 1.0, "Number of tracking bands"),]
+        [slider("lineCount", "Line Count", 1.0, 20.0, 1.0, 1.0, (3.0, 12.0), "Number of tracking bands"),]
     ),
     algo!(
         "contrast-aware-x",
@@ -468,7 +505,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("glitchIntensity", "Glitch Intensity", 1.0, 20.0, 1.0, 1.0, "Amount of corruption"),]
+        [slider("glitchIntensity", "Glitch Intensity", 1.0, 20.0, 1.0, 1.0, (3.0, 12.0), "Amount of corruption"),]
     ),
     algo!(
         "modulated-diffuse-x",
@@ -501,7 +538,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         false,
-        [slider("lineScale", "Line Scale", 1.0, 20.0, 1.0, 5.0, "Spacing of the modulation lines"),]
+        [slider("lineScale", "Line Scale", 1.0, 20.0, 1.0, 5.0, (3.0, 12.0), "Spacing of the modulation lines"),]
     ),
     algo!(
         "smooth-diffuse",
@@ -513,8 +550,8 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         [
-            slider("lineScale", "Line Scale", 1.0, 10.0, 1.0, 5.0, "Line spacing"),
-            slider("smoothness", "Smoothness", 1.0, 10.0, 1.0, 5.0, "Error smoothing"),
+            slider("lineScale", "Line Scale", 1.0, 10.0, 1.0, 5.0, (3.0, 8.0), "Line spacing"),
+            slider("smoothness", "Smoothness", 1.0, 10.0, 1.0, 5.0, (3.0, 8.0), "Error smoothing"),
         ]
     ),
     algo!(
@@ -526,7 +563,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("lineEmphasis", "Line Emphasis", 1.0, 10.0, 1.0, 5.0, "Horizontal diffusion emphasis"),]
+        [slider("lineEmphasis", "Line Emphasis", 1.0, 10.0, 1.0, 5.0, (3.0, 8.0), "Horizontal diffusion emphasis"),]
     ),
     algo!(
         "uniform-modulation-x",
@@ -540,7 +577,16 @@ pub static ALGOS: &[Algo] = &[
         [
             LINE_SCALE_1_20,
             toggle("smoothingFactor", "Smoothing Factor", false, "Enable bleed smoothing"),
-            slider("bleedFraction", "Bleed Fraction", 0.0, 100.0, 1.0, 0.0, "Horizontal bleed amount (0-100%)"),
+            slider(
+                "bleedFraction",
+                "Bleed Fraction",
+                0.0,
+                100.0,
+                1.0,
+                0.0,
+                (20.0, 80.0),
+                "Horizontal bleed amount (0-100%)"
+            ),
         ]
     ),
     algo!(
@@ -555,7 +601,16 @@ pub static ALGOS: &[Algo] = &[
         [
             LINE_SCALE_1_20,
             toggle("smoothingFactor", "Smoothing Factor", false, "Enable bleed smoothing"),
-            slider("bleedFraction", "Bleed Fraction", 0.0, 100.0, 1.0, 0.0, "Vertical bleed amount (0-100%)"),
+            slider(
+                "bleedFraction",
+                "Bleed Fraction",
+                0.0,
+                100.0,
+                1.0,
+                0.0,
+                (20.0, 80.0),
+                "Vertical bleed amount (0-100%)"
+            ),
         ]
     ),
     algo!(
@@ -568,8 +623,8 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         [
-            slider("frequency", "Frequency", 1.0, 30.0, 1.0, 5.0, "More cycles = tighter band spacing"),
-            slider("amplitude", "Amplitude", 0.0, 100.0, 1.0, 50.0, "Wave strength"),
+            slider("frequency", "Frequency", 1.0, 30.0, 1.0, 5.0, (2.0, 15.0), "More cycles = tighter band spacing"),
+            slider("amplitude", "Amplitude", 0.0, 100.0, 1.0, 50.0, (20.0, 80.0), "Wave strength"),
         ]
     ),
     algo!(
@@ -582,8 +637,8 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         [
-            slider("frequency", "Frequency", 1.0, 30.0, 1.0, 5.0, "More cycles = tighter band spacing"),
-            slider("amplitude", "Amplitude", 0.0, 100.0, 1.0, 50.0, "Wave strength"),
+            slider("frequency", "Frequency", 1.0, 30.0, 1.0, 5.0, (2.0, 15.0), "More cycles = tighter band spacing"),
+            slider("amplitude", "Amplitude", 0.0, 100.0, 1.0, 50.0, (20.0, 80.0), "Wave strength"),
         ]
     ),
     algo!(
@@ -595,7 +650,16 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("modulationBlend", "Modulation Blend", 1.0, 20.0, 1.0, 1.0, "Blend between waves and tone"),]
+        [slider(
+            "modulationBlend",
+            "Modulation Blend",
+            1.0,
+            20.0,
+            1.0,
+            1.0,
+            (3.0, 12.0),
+            "Blend between waves and tone"
+        ),]
     ),
     algo!(
         "waveform",
@@ -606,7 +670,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("waveDensity", "Wave Density", 1.0, 20.0, 1.0, 1.0, "Base frequency of the waveform"),]
+        [slider("waveDensity", "Wave Density", 1.0, 20.0, 1.0, 1.0, (3.0, 12.0), "Base frequency of the waveform"),]
     ),
     // ---------------- ordered
     algo!(
@@ -629,7 +693,16 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("warpIntensity", "Warp Intensity", 1.0, 200.0, 1.0, 10.0, "Intensity of the horizontal warp"),]
+        [slider(
+            "warpIntensity",
+            "Warp Intensity",
+            1.0,
+            200.0,
+            1.0,
+            10.0,
+            (5.0, 100.0),
+            "Intensity of the horizontal warp"
+        ),]
     ),
     algo!(
         "bit-tone",
@@ -640,7 +713,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("dotSize", "Dot Size", 1.0, 20.0, 1.0, 1.0, "Larger values create coarser dot patterns"),]
+        [slider("dotSize", "Dot Size", 1.0, 20.0, 1.0, 1.0, (2.0, 8.0), "Larger values create coarser dot patterns"),]
     ),
     algo!(
         "mosaic",
@@ -651,7 +724,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("blockSize", "Block Size", 1.0, 50.0, 1.0, 10.0, "Size of each mosaic block"),]
+        [slider("blockSize", "Block Size", 1.0, 50.0, 1.0, 10.0, (5.0, 25.0), "Size of each mosaic block"),]
     ),
     algo!(
         "random-ordered",
@@ -674,7 +747,16 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("dotSize", "Dot Size", 4.0, 30.0, 1.0, 4.0, "Larger values create bigger, more visible dots"),]
+        [slider(
+            "dotSize",
+            "Dot Size",
+            4.0,
+            30.0,
+            1.0,
+            4.0,
+            (6.0, 15.0),
+            "Larger values create bigger, more visible dots"
+        ),]
     ),
     algo!(
         "camo",
@@ -685,7 +767,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("density", "Density", 3.0, 100.0, 1.0, 30.0, "Cell density (more = smaller cells)"),]
+        [slider("density", "Density", 3.0, 100.0, 1.0, 30.0, (10.0, 60.0), "Cell density (more = smaller cells)"),]
     ),
     algo!(
         "checkers",
@@ -724,7 +806,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("lineSpacing", "Line Spacing", 1.0, 20.0, 1.0, 1.0, "Spacing between hatch lines"),]
+        [slider("lineSpacing", "Line Spacing", 1.0, 20.0, 1.0, 1.0, (2.0, 10.0), "Spacing between hatch lines"),]
     ),
     algo!(
         "diamond-grid",
@@ -746,7 +828,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("period", "Period", 1.0, 20.0, 1.0, 8.0, "Size of the diamond pattern"),]
+        [slider("period", "Period", 1.0, 20.0, 1.0, 8.0, (4.0, 12.0), "Size of the diamond pattern"),]
     ),
     algo!(
         "gridlock-traffic",
@@ -780,8 +862,8 @@ pub static ALGOS: &[Algo] = &[
         true,
         false,
         [
-            slider("density", "Density", 0.0, 100.0, 1.0, 20.0, "Dot grid density"),
-            slider("variation", "Variation", 0.0, 90.0, 1.0, 45.0, "Rotation angle of the dot grid"),
+            slider("density", "Density", 0.0, 100.0, 1.0, 20.0, (0.0, 100.0), "Dot grid density"),
+            slider("variation", "Variation", 0.0, 90.0, 1.0, 45.0, (0.0, 90.0), "Rotation angle of the dot grid"),
         ]
     ),
     algo!(
@@ -793,7 +875,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("dotScale", "Dot Scale", 3.0, 20.0, 1.0, 8.0, "Size of the halftone dot grid"),]
+        [slider("dotScale", "Dot Scale", 3.0, 20.0, 1.0, 8.0, (5.0, 12.0), "Size of the halftone dot grid"),]
     ),
     algo!(
         "square-mosaic",
@@ -815,7 +897,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("dotDensity", "Dot Density", 1.0, 20.0, 1.0, 1.0, "Stipple dot density"),]
+        [slider("dotDensity", "Dot Density", 1.0, 20.0, 1.0, 1.0, (3.0, 12.0), "Stipple dot density"),]
     ),
     // ---------------- polygon
     algo!(
@@ -880,7 +962,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("cellSize", "Cell Size", 2.0, 40.0, 1.0, 8.0, "Hex cell diameter in pixels"),]
+        [slider("cellSize", "Cell Size", 2.0, 40.0, 1.0, 8.0, (4.0, 20.0), "Hex cell diameter in pixels"),]
     ),
     algo!(
         "diagonal",
@@ -891,7 +973,16 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("edgeSensitivity", "Edge Sensitivity", 1.0, 20.0, 1.0, 1.0, "How easily edges are detected"),]
+        [slider(
+            "edgeSensitivity",
+            "Edge Sensitivity",
+            1.0,
+            20.0,
+            1.0,
+            1.0,
+            (2.0, 10.0),
+            "How easily edges are detected"
+        ),]
     ),
     algo!(
         "displace-contour",
@@ -903,10 +994,28 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         [
-            slider("contourThreshold", "Contour Threshold", 0.0, 100.0, 5.0, 50.0, "Displacement amount for contours"),
-            slider("lineMode", "Line Mode", 1.0, 3.0, 1.0, 1.0, "Thickness multiplier for contour lines"),
-            slider("smoothing", "Smoothing", 0.0, 5.0, 1.0, 0.0, "Smooths the source before tracing"),
-            slider("lineSpacing", "Line Spacing", 1.0, 5.0, 1.0, 1.0, "Vertical spacing between contour lines"),
+            slider(
+                "contourThreshold",
+                "Contour Threshold",
+                0.0,
+                100.0,
+                5.0,
+                50.0,
+                (20.0, 80.0),
+                "Displacement amount for contours"
+            ),
+            slider("lineMode", "Line Mode", 1.0, 3.0, 1.0, 1.0, (1.0, 3.0), "Thickness multiplier for contour lines"),
+            slider("smoothing", "Smoothing", 0.0, 5.0, 1.0, 0.0, (0.0, 3.0), "Smooths the source before tracing"),
+            slider(
+                "lineSpacing",
+                "Line Spacing",
+                1.0,
+                5.0,
+                1.0,
+                1.0,
+                (1.0, 3.0),
+                "Vertical spacing between contour lines"
+            ),
         ]
     ),
     algo!(
@@ -919,8 +1028,8 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         [
-            slider("lineDensity", "Line Density", 1.0, 30.0, 1.0, 10.0, "Number of lines"),
-            slider("dotting", "Dotting", 0.0, 100.0, 1.0, 40.0, "How much the lines break into dots"),
+            slider("lineDensity", "Line Density", 1.0, 30.0, 1.0, 10.0, (4.0, 20.0), "Number of lines"),
+            slider("dotting", "Dotting", 0.0, 100.0, 1.0, 40.0, (10.0, 80.0), "How much the lines break into dots"),
             dial("lineAngle", "Line Angle", 45.0, "Angle of the lines"),
         ]
     ),
@@ -986,7 +1095,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("divisor", "Divisor", 1.0, 20.0, 1.0, 5.0, "Ring spacing"),]
+        [slider("divisor", "Divisor", 1.0, 20.0, 1.0, 5.0, (3.0, 12.0), "Ring spacing"),]
     ),
     algo!(
         "radial-peaks",
@@ -998,7 +1107,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         [
-            slider("peakThreshold", "Peak Threshold", 0.0, 50.0, 1.0, 50.0, "How bright a core must be"),
+            slider("peakThreshold", "Peak Threshold", 0.0, 50.0, 1.0, 50.0, (10.0, 50.0), "How bright a core must be"),
             slider(
                 "minPeakDistance",
                 "Min Peak Distance",
@@ -1006,10 +1115,11 @@ pub static ALGOS: &[Algo] = &[
                 400.0,
                 10.0,
                 60.0,
+                (30.0, 200.0),
                 "Minimum pixel distance between peaks"
             ),
-            slider("maxPeaks", "Max Peaks", 1.0, 50.0, 1.0, 20.0, "Maximum number of cores"),
-            slider("divisor", "Divisor", 1.0, 20.0, 1.0, 5.0, "Ring spacing"),
+            slider("maxPeaks", "Max Peaks", 1.0, 50.0, 1.0, 20.0, (3.0, 30.0), "Maximum number of cores"),
+            slider("divisor", "Divisor", 1.0, 20.0, 1.0, 5.0, (2.0, 14.0), "Ring spacing"),
             toggle("interference", "Interference", false, "Let ring systems interfere with each other"),
         ]
     ),
@@ -1023,8 +1133,8 @@ pub static ALGOS: &[Algo] = &[
         true,
         false,
         [
-            slider("freqA", "Frequency A", 1.0, 30.0, 1.0, 8.0, "First wave frequency"),
-            slider("freqB", "Frequency B", 1.0, 30.0, 1.0, 12.0, "Second wave frequency"),
+            slider("freqA", "Frequency A", 1.0, 30.0, 1.0, 8.0, (3.0, 20.0), "First wave frequency"),
+            slider("freqB", "Frequency B", 1.0, 30.0, 1.0, 12.0, (3.0, 20.0), "Second wave frequency"),
             dial("angle", "Angle", 45.0, "Rotation of the wave field"),
         ]
     ),
@@ -1038,8 +1148,8 @@ pub static ALGOS: &[Algo] = &[
         true,
         false,
         [
-            slider("waveFrequency", "Wave Frequency", 1.0, 20.0, 1.0, 5.0, "Frequency of the wave"),
-            slider("waveThreshold", "Wave Threshold", 1.0, 30.0, 1.0, 10.0, "Strength of the modulation"),
+            slider("waveFrequency", "Wave Frequency", 1.0, 20.0, 1.0, 5.0, (3.0, 12.0), "Frequency of the wave"),
+            slider("waveThreshold", "Wave Threshold", 1.0, 30.0, 1.0, 10.0, (5.0, 20.0), "Strength of the modulation"),
         ]
     ),
     algo!(
@@ -1051,7 +1161,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("modulationFrequency", "Modulation Frequency", 1.0, 20.0, 1.0, 1.0, "Band frequency"),]
+        [slider("modulationFrequency", "Modulation Frequency", 1.0, 20.0, 1.0, 1.0, (3.0, 12.0), "Band frequency"),]
     ),
     algo!(
         "topography",
@@ -1062,7 +1172,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("warpIntensity", "Warp Intensity", 1.0, 20.0, 1.0, 1.0, "Contour density and warp"),]
+        [slider("warpIntensity", "Warp Intensity", 1.0, 20.0, 1.0, 1.0, (3.0, 10.0), "Contour density and warp"),]
     ),
     algo!(
         "vortex",
@@ -1073,7 +1183,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("swirl", "Swirl", 1.0, 20.0, 1.0, 5.0, "Swirl strength"),]
+        [slider("swirl", "Swirl", 1.0, 20.0, 1.0, 5.0, (3.0, 12.0), "Swirl strength"),]
     ),
     algo!(
         "wave",
@@ -1084,7 +1194,7 @@ pub static ALGOS: &[Algo] = &[
         true,
         true,
         true,
-        [slider("frequency", "Frequency", 1.0, 20.0, 1.0, 5.0, "Wave frequency"),]
+        [slider("frequency", "Frequency", 1.0, 20.0, 1.0, 5.0, (3.0, 12.0), "Wave frequency"),]
     ),
 ];
 

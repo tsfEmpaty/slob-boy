@@ -337,8 +337,8 @@ pub fn apply_transform(img: &RgbaImage, t: &Transform) -> RgbaImage {
     out
 }
 
-/// Run one effect instance on an image.
-pub fn apply_effect(img: &mut RgbaImage, e: &EffectSettings, time: f32) {
+/// Run one effect instance on an image. `reduction` is the image size relative to the full-size source.
+fn apply_effect(img: &mut RgbaImage, e: &EffectSettings, time: f32, reduction: f32) {
     match e {
         EffectSettings::Adjustments(a) if a.enabled => apply_adjustments(img, a),
         EffectSettings::Dither(d) if d.enabled => {
@@ -353,6 +353,7 @@ pub fn apply_effect(img: &mut RgbaImage, e: &EffectSettings, time: f32) {
                     scale: d.scale,
                     luminance_threshold: d.luminance_threshold,
                     controls: &d.controls,
+                    reduction,
                 };
                 *img = dither::process(img, &params);
             }
@@ -367,11 +368,19 @@ pub fn apply_effect(img: &mut RgbaImage, e: &EffectSettings, time: f32) {
     }
 }
 
-/// Render the whole pipeline. `quality` < 1 renders smaller and scales back up (preview only).
-pub fn render(src: &RgbaImage, proj: &Project, time: f32, quality: f32) -> RgbaImage {
+/// Render the whole pipeline on a full-size image.
+pub fn render(src: &RgbaImage, proj: &Project, time: f32) -> RgbaImage {
+    render_preview(src, proj, time, 1.0, 1.0)
+}
+
+/// Render for the screen. `quality` < 1 renders smaller and scales back up;
+/// `reduction` tells how much smaller than the original `src` already is.
+pub fn render_preview(src: &RgbaImage, proj: &Project, time: f32, quality: f32, reduction: f32) -> RgbaImage {
     let base = apply_transform(src, &proj.transform);
     let (w, h) = base.dimensions();
+    let mut reduction = reduction;
     let mut img = if quality < 0.999 && w > 8 && h > 8 {
+        reduction *= quality;
         let nw = ((w as f32 * quality) as u32).max(1);
         let nh = ((h as f32 * quality) as u32).max(1);
         image::imageops::resize(&base, nw, nh, image::imageops::FilterType::Triangle)
@@ -385,7 +394,7 @@ pub fn render(src: &RgbaImage, proj: &Project, time: f32, quality: f32) -> RgbaI
         .filter(|e| e.settings.kind() == Kind::Temporal)
         .chain(proj.pipeline.iter().filter(|e| e.settings.kind() != Kind::Temporal));
     for e in temporal_first {
-        apply_effect(&mut img, &e.settings, time);
+        apply_effect(&mut img, &e.settings, time, reduction);
     }
     if img.dimensions() != (w, h) {
         // the original scales reduced previews back up with smoothing

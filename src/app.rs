@@ -518,14 +518,11 @@ impl SlobApp {
         if self.playing && self.worker.busy {
             return; // drop frames while busy
         }
-        if let Some(src) = self.source_for_frame() {
+        if let (Some(src), Some(media)) = (self.source_for_frame(), &self.media) {
             let time = self.frame as f32 / self.fps().max(1.0);
-            let quality = if matches!(self.media.as_ref().map(|m| m.kind), Some(MediaKind::Video)) {
-                1.0
-            } else {
-                self.settings.preview_factor()
-            };
-            self.worker.submit(src, proj, time, quality);
+            let quality = if media.kind == MediaKind::Video { 1.0 } else { self.settings.preview_factor() };
+            let full_width = media.video.as_ref().map_or(media.still.width(), |v| v.width);
+            self.worker.submit(src, proj, time, quality, full_width);
             self.last_submit = Some(key);
         }
     }
@@ -725,7 +722,7 @@ impl SlobApp {
         let src = m.still.clone();
         let proj = self.project.clone();
         if format == "clipboard" {
-            let img = pipeline::render(&src, &proj, 0.0, 1.0);
+            let img = pipeline::render(&src, &proj, 0.0);
             self.status = match media::copy_image(&img) {
                 Ok(()) => "Copied to clipboard".into(),
                 Err(e) => format!("Copy failed: {e}"),
@@ -761,7 +758,7 @@ impl SlobApp {
         let pr = progress.clone();
         std::thread::spawn(move || {
             let res: Result<(), String> = {
-                let img = pipeline::render(&src, &proj, 0.0, 1.0);
+                let img = pipeline::render(&src, &proj, 0.0);
                 match fmt.as_str() {
                     "svg" => {
                         let pal = proj.dither().active_palette();
@@ -845,7 +842,7 @@ impl SlobApp {
                         }
                         let Some(f) = frame_src(i, &mut stream) else { break };
                         let p = tl.project_at(&proj, i);
-                        frames.push(pipeline::render(&f, &p, i as f32 / fps.max(1.0), 1.0));
+                        frames.push(pipeline::render(&f, &p, i as f32 / fps.max(1.0)));
                         delays.push(match m.kind {
                             MediaKind::Gif => m.delays_ms.get(i).cloned().unwrap_or(100),
                             _ => (1000.0 / fps.max(1.0)).round() as u32,
@@ -863,7 +860,7 @@ impl SlobApp {
                         }
                         let Some(f) = frame_src(i, &mut stream) else { break };
                         let p = tl.project_at(&proj, i);
-                        let out = pipeline::render(&f, &p, i as f32 / fps.max(1.0), 1.0);
+                        let out = pipeline::render(&f, &p, i as f32 / fps.max(1.0));
                         if enc.is_none() {
                             let has_audio = m.video.as_ref().map(|v| v.has_audio).unwrap_or(false);
                             let audio = if m.kind == MediaKind::Video && has_audio { m.path.as_deref() } else { None };
@@ -909,7 +906,7 @@ impl SlobApp {
                 }
                 pr.lock().unwrap().message = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 let res = media::load_image_file(f).and_then(|m| {
-                    let img = pipeline::render(&m.still, &proj, 0.0, 1.0);
+                    let img = pipeline::render(&m.still, &proj, 0.0);
                     let ext = if b.format == "jpeg" { "jpg" } else { b.format.as_str() };
                     let name = settings.file_name(&crate::util::file_stem(f), ext);
                     media::save_image(&img, &out_dir.join(name), &b.format, &settings)
