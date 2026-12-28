@@ -1,0 +1,42 @@
+name: Retry
+
+# GitHub cancels a job when it finds no free machine within 15 minutes, which
+# happens on macOS. Such jobs never started, so run them again; anything that
+# really failed is left alone. Runs with an id can also be retried by hand.
+on:
+  workflow_run:
+    workflows: ["Release", "CI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Id of the run to retry
+        required: true
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Run jobs that got no machine again
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run || github.event.workflow_run.id }}
+    steps:
+      - name: Look for jobs without a machine
+        run: |
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" --paginate --jq '.jobs[]' | jq -s .)
+          jq -r '.[] | "\(.name): \(.conclusion) on \(.runner_name // "" | if . == "" then "no machine" else . end)"' <<< "$jobs"
+          failed=$(jq '[.[] | select(.conclusion == "failure")] | length' <<< "$jobs")
+          waiting=$(jq '[.[] | select(.conclusion == "cancelled" and (.runner_name // "") == "")] | length' <<< "$jobs")
+          if [ "$failed" -eq 0 ] && [ "$waiting" -gt 0 ]; then
+            gh run rerun "$RUN" --failed
+            echo "Retried $waiting job(s)."
+          else
+            echo "Nothing to retry."
+          fi
