@@ -671,8 +671,9 @@ impl SlobApp {
     fn settings_about(&mut self, ui: &mut egui::Ui) {
         let t = self.t;
         ui.vertical_centered(|ui| {
-            let time = ui.input(|i| i.time);
-            widgets::brand_mark(ui, &t, vec2(140.0, 120.0), time);
+            ui.add_space(14.0);
+            self.about_mascot.show(ui, &t, vec2(160.0, 130.0), self.settings.animate_mascot, false);
+            ui.add_space(10.0);
             ui.label(RichText::new(APP_NAME).size(22.0).color(t.text).strong());
             ui.label(RichText::new("Retro image and video dithering").color(t.text_dim));
         });
@@ -810,6 +811,13 @@ impl SlobApp {
             "Scroll wheel adjusts sliders",
             &mut self.settings.scroll_wheel_sliders,
             "Use the scroll wheel to adjust sliders on hover",
+        );
+        widgets::toggle_row(
+            ui,
+            &t,
+            "Animate Slobby",
+            &mut self.settings.animate_mascot,
+            "Let the mascot move and react; turn off for a still picture",
         );
 
         widgets::section_title(ui, &t, "Zoom Settings");

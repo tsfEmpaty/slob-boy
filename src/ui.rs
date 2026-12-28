@@ -774,13 +774,9 @@ impl SlobApp {
                     self.modal = Some(Modal::Help);
                 }
             });
-            ui.add_space(16.0);
-            let time = ui.input(|i| i.time);
-            widgets::brand_mark(ui, &t, vec2(200.0, 170.0), time);
-            if !self.has_media() {
-                ctx.request_repaint_after(std::time::Duration::from_millis(50));
-            }
-            ui.add_space(26.0);
+            ui.add_space(32.0);
+            self.mascot.show(ui, &t, vec2(260.0, 215.0), self.settings.animate_mascot, self.task.is_some());
+            ui.add_space(20.0);
             if widgets::wide_button(ui, &t, "Import", true, 52.0).clicked() {
                 self.open_dialog(&ctx);
             }

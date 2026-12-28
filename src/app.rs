@@ -1,5 +1,6 @@
 //! Application state and behaviour (no drawing here; see ui.rs and modals.rs).
 
+use crate::mascot::{Cue, Mascot};
 use crate::media::{self, Media, MediaKind};
 use crate::palette::{self, PaletteLibrary};
 use crate::pipeline::{self, EffectSettings, Kind, Project};
@@ -91,6 +92,15 @@ impl Drop for Player {
     }
 }
 
+/// The parts of the app that Slobby reacts to.
+#[derive(Clone, Default, PartialEq)]
+struct MascotView {
+    media: Option<u64>,
+    exporting: bool,
+    trouble: bool,
+    style: String,
+}
+
 pub struct SlobApp {
     pub t: Theme,
     pub settings: AppSettings,
@@ -136,6 +146,10 @@ pub struct SlobApp {
     pub dl: Arc<Mutex<DownloadState>>,
     // tasks
     pub task: Option<Task>,
+    // Slobby in the panel, his twin in About, and what the first one saw last
+    pub mascot: Mascot,
+    pub about_mascot: Mascot,
+    mascot_saw: MascotView,
     // screenshot mode
     screenshot: Option<PathBuf>,
     frames_drawn: u32,
@@ -192,6 +206,9 @@ impl SlobApp {
             ffmpeg,
             dl: Arc::new(Mutex::new(DownloadState::default())),
             task: None,
+            mascot: Mascot::new(),
+            about_mascot: Mascot::new(),
+            mascot_saw: MascotView::default(),
             screenshot,
             frames_drawn: 0,
             shot_done: Arc::new(AtomicBool::new(false)),
@@ -1130,6 +1147,34 @@ impl SlobApp {
         }
     }
 
+    /// Lets Slobby react to what changed since the last frame.
+    fn tell_mascot(&mut self) {
+        let d = self.project.dither();
+        let now = MascotView {
+            media: self.media.as_ref().map(|_| self.media_version),
+            exporting: self.task.is_some(),
+            trouble: matches!(&self.modal, Some(Modal::Message { title, .. }) if title != "Batch Complete"),
+            style: if d.category == "halftone" { d.category.clone() } else { d.style.clone() },
+        };
+        let was = std::mem::replace(&mut self.mascot_saw, now.clone());
+        let cue = if now.trouble && !was.trouble {
+            Cue::Failed
+        } else if was.exporting && !now.exporting {
+            Cue::Exported
+        } else if now.media != was.media {
+            if now.media.is_some() {
+                Cue::Loaded
+            } else {
+                Cue::Cleared
+            }
+        } else if now.style != was.style && !was.style.is_empty() {
+            Cue::Restyled
+        } else {
+            return;
+        };
+        self.mascot.react(cue);
+    }
+
     pub fn frame_logic(&mut self, ctx: &egui::Context) {
         self.handle_close(ctx);
         self.handle_drops(ctx);
@@ -1138,6 +1183,7 @@ impl SlobApp {
         self.drive_playback(ctx);
         self.drive_render(ctx, pointer_down);
         self.commit_history(pointer_down);
+        self.tell_mascot();
         if self.task.is_some() || self.worker.busy || self.dl.lock().map(|d| d.running).unwrap_or(false) {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }

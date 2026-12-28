@@ -575,32 +575,3 @@ pub fn swatch(ui: &mut Ui, t: &Theme, col: [u8; 3], size: egui::Vec2) {
         StrokeKind::Inside,
     );
 }
-
-/// Procedural brand mark: a dithered orb (Bayer pattern) that slowly breathes.
-pub fn brand_mark(ui: &mut Ui, t: &Theme, size: egui::Vec2, time: f64) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let p = ui.painter_at(rect);
-    let cell = 5.0;
-    let cols = (rect.width() / cell) as i32;
-    let rows = (rect.height() / cell) as i32;
-    let bayer = [0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0];
-    let c = rect.center();
-    let rmax = rect.height().min(rect.width()) * 0.46;
-    let light = pos2(c.x - rmax * 0.35, c.y - rmax * 0.4 + (time as f32 * 0.8).sin() * rmax * 0.08);
-    let ink = if t.dark { Color32::from_rgb(235, 238, 242) } else { t.text };
-    for yy in 0..rows {
-        for xx in 0..cols {
-            let pos = pos2(rect.left() + xx as f32 * cell + cell / 2.0, rect.top() + yy as f32 * cell + cell / 2.0);
-            let d = (pos - c).length();
-            if d > rmax {
-                continue;
-            }
-            let shade = 1.0 - ((pos - light).length() / (rmax * 1.6)).clamp(0.0, 1.0);
-            let th = (bayer[((yy & 3) * 4 + (xx & 3)) as usize] + 0.5) / 16.0;
-            if shade > th {
-                p.rect_filled(Rect::from_center_size(pos, vec2(cell - 1.0, cell - 1.0)), 0.0, ink);
-            }
-        }
-    }
-    resp
-}

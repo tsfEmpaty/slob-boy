@@ -35,6 +35,7 @@ pub struct AppSettings {
     pub favorite_palettes: Vec<String>,
     pub hidden_palettes: Vec<String>,
     pub sidebar_collapsed: bool,
+    pub animate_mascot: bool,
 }
 
 impl Default for AppSettings {
@@ -66,6 +67,7 @@ impl Default for AppSettings {
             favorite_palettes: Vec::new(),
             hidden_palettes: Vec::new(),
             sidebar_collapsed: false,
+            animate_mascot: true,
         }
     }
 }
