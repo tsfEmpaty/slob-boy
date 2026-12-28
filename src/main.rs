@@ -31,7 +31,12 @@ use eframe::egui;
 use std::path::PathBuf;
 
 fn app_icon() -> egui::IconData {
+    // the system shrinks this for the title bar and the taskbar, where characters
+    // would blur; only the macOS Dock shows it large
+    #[cfg(target_os = "macos")]
     let bytes = include_bytes!("../assets/icon/icon.png");
+    #[cfg(not(target_os = "macos"))]
+    let bytes = include_bytes!("../assets/icon/64x64.png");
     match image::load_from_memory(bytes) {
         Ok(img) => {
             let img = img.to_rgba8();

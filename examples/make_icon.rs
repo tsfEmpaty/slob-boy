@@ -1,8 +1,12 @@
 //! Regenerates the app icon files in assets/icon/: `cargo run --example make_icon`.
 //!
-//! Large sizes show Slobby as he is in the app; small ones use a compact mark
-//! with bigger features and three loose pixels, so he stays readable.
+//! Large sizes show Slobby made of characters, as he is in the app. Characters
+//! blur when small, so small sizes use a compact mark with bigger features and
+//! three loose pixels.
 
+#[allow(dead_code)]
+#[path = "../src/glyphs.rs"]
+mod glyphs;
 #[allow(dead_code)]
 #[path = "../src/mascot_data.rs"]
 mod mascot_data;
@@ -10,6 +14,8 @@ mod mascot_data;
 #[path = "../src/raster.rs"]
 mod raster;
 
+use eframe::egui::{self, pos2, Color32, Mesh};
+use glyphs::{Glyphs, Shape};
 use image::{Rgba, RgbaImage};
 use mascot_data as art;
 use raster::{square, Layer, P};
@@ -19,8 +25,10 @@ const TILE: [f32; 3] = [13.0, 15.0, 20.0];
 const RIM: [f32; 3] = [42.0, 50.0, 60.0];
 const CREAM: [f32; 3] = [252.0, 245.0, 231.0];
 const INK: [f32; 3] = [9.0, 11.0, 16.0];
-const CHARCOAL: [f32; 3] = [49.0, 53.0, 60.0];
+const SLATE: [f32; 3] = [100.0, 107.0, 122.0];
 const BLUE: [f32; 3] = [134.0, 169.0, 208.0];
+/// How strongly the body shines behind the characters.
+const GLOW: f32 = 0.4;
 
 /// The compact mark, in tenths of a unit on a 500 x 540 sheet.
 #[rustfmt::skip]
@@ -81,6 +89,55 @@ impl Canvas {
         self.paint(&cover, |_| c);
         cover
     }
+    /// Fills `shape` with characters `wide` pixels wide.
+    fn write(&mut self, shape: &[f32], wide: usize, colour: impl Fn(P) -> [f32; 3]) {
+        let mut baked = None;
+        let ctx = egui::Context::default();
+        ctx.run_ui(Default::default(), |ui| baked = Some(Glyphs::bake(ui.ctx(), wide as f32))).textures_delta.clear();
+        let (atlas, glyphs) = baked.unwrap();
+        let high = (wide as f32 * glyphs::TALL).round() as usize;
+        let start = [wide, high].map(|n| self.size / 2 % n);
+        let mut text = vec![0.0; shape.len()];
+        let mut colours = vec![CREAM; shape.len()];
+        for (left, top) in (start[1]..self.size - high)
+            .step_by(high)
+            .flat_map(|y| (start[0]..self.size - wide).step_by(wide).map(move |x| (x, y)))
+        {
+            let mut cover: Shape = [0.0; glyphs::COLS * glyphs::ROWS];
+            let mut count = cover;
+            for (x, y) in (0..high).flat_map(|y| (0..wide).map(move |x| (x, y))) {
+                let part = y * glyphs::ROWS / high * glyphs::COLS + x * glyphs::COLS / wide;
+                cover[part] += shape[(top + y) * self.size + left + x];
+                count[part] += 1.0;
+            }
+            cover.iter_mut().zip(count).for_each(|(c, n)| *c /= n);
+            if cover.iter().sum::<f32>() < 0.06 * cover.len() as f32 {
+                continue;
+            }
+            let middle = [left as f32 + wide as f32 / 2.0, top as f32 + high as f32 / 2.0];
+            let middle: P = std::array::from_fn(|k| (middle[k] - self.origin[k]) / self.scale);
+            let glyph = if cover.iter().all(|c| *c > 0.93) {
+                // from lit to shaded, a little uneven
+                let far = (middle[0] - 400.0).hypot(middle[1] - 520.0) / 1000.0;
+                let uneven = ((left * 7 + top * 13) % 11) as f32 / 11.0 - 0.5;
+                let ramp = b"@@@88%%&#S*";
+                ramp[((far + uneven * 0.18).max(0.0) * 1.25 * ramp.len() as f32).min(ramp.len() as f32 - 1.0) as usize]
+            } else {
+                glyphs.nearest(&cover)
+            };
+            let mut quad = Mesh::default();
+            glyphs.put(&mut quad, glyph, [pos2(0.0, 0.0); 4], Color32::WHITE);
+            let [aw, ah] = atlas.resolution();
+            let uv = quad.vertices[0].uv;
+            let from = [(uv.x * aw as f32).round() as usize, (uv.y * ah as f32).round() as usize];
+            for (x, y) in (0..high).flat_map(|y| (0..wide).map(move |x| (x, y))) {
+                let i = (top + y) * self.size + left + x;
+                text[i] = atlas.pixels()[(from[1] + y) * aw + from[0] + x].a() as f32 / 255.0;
+                colours[i] = colour(middle);
+            }
+        }
+        self.paint(&text, |i| colours[i]);
+    }
     /// Places `middle` of a sheet in the middle of the icon, `size` units to `share` of it.
     fn frame(&mut self, middle: P, size: f32, share: f32) {
         self.scale = self.size as f32 * share / size;
@@ -120,12 +177,12 @@ const TINY: [&str; 16] = [
     "                ",
 ];
 
-fn draw(size: u32) -> RgbaImage {
+/// Without a width for the characters he is drawn as the compact mark.
+fn draw(size: u32, wide: Option<usize>) -> RgbaImage {
     let s = size as f32;
     let mut c =
         Canvas { size: size as usize, px: vec![[0.0; 4]; (size * size) as usize], origin: [0.0; 2], scale: 1.0 };
-    let small = size <= 48;
-    let margin = if small { 0.0 } else { s * 0.04 };
+    let margin = if wide.is_none() { 0.0 } else { s * 0.04 };
     c.paint(&c.cover(&[rounded_square(s, margin, s * 0.21)]), |_| RIM);
     let rim = if size == 16 { 0.0 } else { (s / 128.0).max(0.6) };
     let tile = c.cover(&[rounded_square(s, margin + rim, s * 0.21 - rim)]);
@@ -138,7 +195,33 @@ fn draw(size: u32) -> RgbaImage {
                 _ => {}
             }
         }
-    } else if small {
+    } else if let Some(wide) = wide {
+        c.frame([630.0, 640.0], 1070.0, 0.8);
+        let body = c.cover(&[points(&art::BODY), points(&art::DROPLET)]);
+        let face = c.cover(&art::SMIRK.parts.each_ref().map(|p| points(p)));
+        let mut lights: Vec<Vec<P>> = art::SMIRK.teeth.iter().map(|t| points(t)).collect();
+        for g in art::SMIRK.glints.map(|g| g.map(|v| v as f32 / 10.0)) {
+            lights.push(square([g[0], g[1]], g[2], g[3].to_radians()).to_vec());
+        }
+        let lights = c.cover(&lights);
+        let skin: Vec<f32> = body.iter().zip(&face).map(|(b, f)| b * (1.0 - f)).collect();
+        let marks: Vec<_> = art::cells().collect();
+        let colour = |p: P| {
+            let inside = |q: &[P; 4]| (q[0][0]..q[2][0]).contains(&p[0]) && (q[0][1]..q[2][1]).contains(&p[1]);
+            match marks.iter().find(|(q, _)| inside(q)) {
+                Some((_, 'B')) => BLUE,
+                Some(_) => SLATE,
+                None => CREAM,
+            }
+        };
+        // the glow behind the characters keeps the outline sharp at every size
+        let (origin, scale, n) = (c.origin, c.scale, c.size);
+        let glow: Vec<f32> = skin.iter().map(|a| a * GLOW).collect();
+        c.paint(&glow, |i| colour([((i % n) as f32 - origin[0]) / scale, ((i / n) as f32 - origin[1]) / scale]));
+        c.write(&skin, wide, colour);
+        c.paint(&lights, |_| CREAM);
+        c.paint(&c.cover(&art::LOOSE.map(|p| square(p, 42.0, 0.0).to_vec())), |_| BLUE);
+    } else {
         c.frame([245.0, 270.0], 440.0, 0.92);
         let droplet = square([66.0, 176.0], 34.0, 0.0).to_vec();
         let body = c.paint_inside(&[points(compact::BODY), droplet], CREAM, &tile);
@@ -146,27 +229,21 @@ fn draw(size: u32) -> RgbaImage {
         c.paint_inside(&compact::LIGHTS.map(points), CREAM, &face);
         let pixels = [[353.6, 407.0], [421.5, 406.5], [389.5, 460.5]].map(|p| square(p, 36.0, 0.0).to_vec());
         c.paint_inside(&pixels, BLUE, &tile);
-    } else {
-        c.frame([617.0, 640.0], 1070.0, 0.74);
-        let body = c.cover(&[points(&art::BODY), points(&art::DROPLET)]);
-        let [charcoal, blue] = ['#', 'B'].map(|mark| {
-            let cells: Vec<Vec<P>> = art::cells().filter(|(_, m)| *m == mark).map(|(q, _)| q.to_vec()).collect();
-            c.cover(&cells)
-        });
-        let mix = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] { std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t) };
-        c.paint(&body, |i| mix(mix(CREAM, CHARCOAL, charcoal[i]), BLUE, blue[i]));
-        let face = c.paint_inside(&art::SMIRK.parts.each_ref().map(|p| points(p)), INK, &body);
-        let mut lights: Vec<Vec<P>> = art::SMIRK.teeth.iter().map(|t| points(t)).collect();
-        for g in art::SMIRK.glints.map(|g| g.map(|v| v as f32 / 10.0)) {
-            lights.push(square([g[0], g[1]], g[2], g[3].to_radians()).to_vec());
-        }
-        c.paint_inside(&lights, CREAM, &face);
-        c.paint_inside(&art::LOOSE.map(|p| square(p, 42.0, 0.0).to_vec()), BLUE, &tile);
     }
     RgbaImage::from_fn(size, size, |x, y| {
         let [r, g, b, a] = c.px[(y * size + x) as usize];
         Rgba([r, g, b, a * 255.0].map(|v| v.round() as u8))
     })
+}
+
+fn icon(size: u32) -> RgbaImage {
+    match size {
+        512 => draw(512, Some(12)),
+        256 => draw(256, Some(7)),
+        // fewer and larger characters, smoothed
+        128 => image::imageops::thumbnail(&draw(512, Some(24)), 128, 128),
+        _ => draw(size, None),
+    }
 }
 
 fn png_bytes(img: &RgbaImage) -> Vec<u8> {
@@ -178,12 +255,12 @@ fn png_bytes(img: &RgbaImage) -> Vec<u8> {
 fn main() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("icon");
     std::fs::create_dir_all(&dir).unwrap();
-    draw(512).save(dir.join("icon.png")).unwrap();
-    for n in [32u32, 128, 256] {
-        draw(n).save(dir.join(format!("{n}x{n}.png"))).unwrap();
+    icon(512).save(dir.join("icon.png")).unwrap();
+    for n in [32u32, 64, 128, 256] {
+        icon(n).save(dir.join(format!("{n}x{n}.png"))).unwrap();
     }
     let sizes = [16u32, 32, 48, 64, 128, 256];
-    let pngs: Vec<Vec<u8>> = sizes.iter().map(|&n| png_bytes(&draw(n))).collect();
+    let pngs: Vec<Vec<u8>> = sizes.iter().map(|&n| png_bytes(&icon(n))).collect();
     let mut ico = Vec::new();
     ico.write_all(&0u16.to_le_bytes()).unwrap();
     ico.write_all(&1u16.to_le_bytes()).unwrap();
