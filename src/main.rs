@@ -42,6 +42,33 @@ fn app_icon() -> egui::IconData {
     }
 }
 
+/// Centres the window between the screen edges and the taskbar, and shrinks it
+/// when it is too big for that. `NativeOptions::centered` knows neither the
+/// taskbar nor the title bar, so the bottom of the window could end up hidden.
+#[cfg(windows)]
+fn centre_window(cc: &eframe::CreationContext) {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWORKAREA};
+
+    let mut area = RECT::default();
+    // SAFETY: SPI_GETWORKAREA writes one RECT to the pointer it is given.
+    let found = unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut area).cast(), 0) } != 0;
+    let Some(window) = cc.winit_window().filter(|_| found) else { return };
+    let Ok(mut at) = window.outer_position() else { return };
+    let (outer, mut inner) = (window.outer_size(), window.inner_size());
+    let (wide, high) = ((area.right - area.left) as u32, (area.bottom - area.top) as u32);
+    // a small gap shows that it is a window
+    let over = (outer.width.saturating_sub(wide * 24 / 25), outer.height.saturating_sub(high * 24 / 25));
+    if over != (0, 0) {
+        inner.width = inner.width.saturating_sub(over.0);
+        inner.height = inner.height.saturating_sub(over.1);
+        let _ = window.request_inner_size(inner);
+    }
+    at.x = area.left + (wide - (outer.width - over.0)) as i32 / 2;
+    at.y = area.top + (high - (outer.height - over.1)) as i32 / 2;
+    window.set_outer_position(at);
+}
+
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
     let mut screenshot: Option<PathBuf> = None;
@@ -88,7 +115,7 @@ fn main() -> eframe::Result {
     }
 
     #[allow(unused_mut)]
-    let mut options = eframe::NativeOptions { viewport, dithering: false, ..Default::default() };
+    let mut options = eframe::NativeOptions { viewport, centered: true, dithering: false, ..Default::default() };
     #[cfg(target_os = "macos")]
     if screenshot.is_some() {
         options.event_loop_builder = Some(Box::new(|builder| {
@@ -101,6 +128,10 @@ fn main() -> eframe::Result {
         app::APP_NAME,
         options,
         Box::new(move |cc| {
+            #[cfg(windows)]
+            if screenshot.is_none() {
+                centre_window(cc);
+            }
             let mut a = app::SlobApp::new(cc, screenshot);
             if let Some(p) = open {
                 a.open_path(&cc.egui_ctx, &p);
