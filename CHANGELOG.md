@@ -4,6 +4,24 @@ All notable changes to Slob Boy are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-28
+
+### Added
+- Slobby, the new mascot, lives in the controls panel instead of the dithered
+  orb. He is made of ASCII characters that bend with his body, and moves at the
+  refresh rate of the screen. He breathes, blinks, dances, watches the pointer,
+  gets bored and falls asleep.
+- He reacts to opened files, exports, errors and style changes, and to being
+  poked, dragged or stroked. Better not poke him too often.
+- Settings → General → Animate Slobby turns the motion off.
+
+### Changed
+- New app icon with Slobby, with separate drawings for small sizes.
+
+### Fixed
+- The window opens in the centre of the screen instead of a different place each
+  time. On Windows it also stays clear of the taskbar.
+
 ## [1.1.0] - 2026-12-27
 
 ### Changed
