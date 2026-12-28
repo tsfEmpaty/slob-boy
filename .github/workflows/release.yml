@@ -17,25 +17,28 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # Lists of targets are separated by commas; the first one can run on the machine.
+    env:
+      TARGETS: ${{ matrix.targets }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: Windows (x64)
             os: windows-latest
-            target: x86_64-pc-windows-msvc
+            targets: x86_64-pc-windows-msvc
             formats: nsis
-          - name: macOS (Apple Silicon)
+          # one machine for both: free macOS machines are rare
+          - name: macOS (Apple Silicon and Intel)
             os: macos-latest
-            target: aarch64-apple-darwin
-            formats: app
-          - name: macOS (Intel)
-            os: macos-latest
-            target: x86_64-apple-darwin
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
             formats: app
           - name: Linux (x64)
             os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+            targets: x86_64-unknown-linux-gnu
             formats: deb,appimage
     steps:
       - uses: actions/checkout@v4
@@ -43,11 +46,11 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.targets }}
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
+          key: ${{ matrix.targets }}
 
       - name: Linux build dependencies
         if: runner.os == 'Linux'
@@ -58,11 +61,13 @@ jobs:
             libgtk-3-dev cmake
 
       - name: Run tests
-        if: matrix.target != 'x86_64-apple-darwin'
-        run: cargo test --release --target ${{ matrix.target }}
+        run: cargo test --release --target "${TARGETS%%,*}"
 
       - name: Build
-        run: cargo build --release --target ${{ matrix.target }}
+        run: |
+          for target in ${TARGETS//,/ }; do
+            cargo build --release --target "$target"
+          done
 
       - name: Install cargo-packager
         run: cargo install cargo-packager --locked
@@ -78,32 +83,37 @@ jobs:
           chmod 755 "$tools/AppRun-x86_64"
 
       - name: Package installers
-        run: cargo packager --release --target ${{ matrix.target }} --formats ${{ matrix.formats }} --out-dir dist/${{ matrix.target }}
+        run: |
+          for target in ${TARGETS//,/ }; do
+            cargo packager --release --target "$target" --formats ${{ matrix.formats }} --out-dir "dist/$target"
+          done
 
       # Without an Apple Developer ID the app is signed ad hoc: macOS then offers
       # "Open Anyway" instead of reporting the download as damaged.
       - name: Sign the app and build the disk image (macOS)
         if: runner.os == 'macOS'
         run: |
-          out="dist/${{ matrix.target }}"
-          app=$(find "$out" -maxdepth 1 -name '*.app' -print -quit)
-          codesign --force --deep --sign - "$app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          stage=$(mktemp -d)
-          cp -R "$app" "$stage/"
-          ln -s /Applications "$stage/Applications"
-          hdiutil create -volname "Slob Boy" -srcfolder "$stage" -ov -format UDZO "$out/Slob Boy.dmg"
+          for target in ${TARGETS//,/ }; do
+            out="dist/$target"
+            app=$(find "$out" -maxdepth 1 -name '*.app' -print -quit)
+            lipo -archs "$app/Contents/MacOS/"*
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            stage=$(mktemp -d)
+            cp -R "$app" "$stage/"
+            ln -s /Applications "$stage/Applications"
+            hdiutil create -volname "Slob Boy" -srcfolder "$stage" -ov -format UDZO "$out/Slob Boy.dmg"
+          done
 
       - name: Name files by platform
-        shell: bash
         run: |
           mkdir -p upload
-          for f in dist/${{ matrix.target }}/*; do
+          for f in dist/*/*; do
             [ -f "$f" ] || continue
             base=$(basename "$f")
             case "$base" in
               *.dmg)
-                if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then arch=AppleSilicon; else arch=Intel; fi
+                case "$f" in *aarch64*) arch=AppleSilicon ;; *) arch=Intel ;; esac
                 cp "$f" "upload/SlobBoy-${GITHUB_REF_NAME}-macOS-$arch.dmg" ;;
               *.exe) cp "$f" "upload/SlobBoy-${GITHUB_REF_NAME}-Windows-Setup.exe" ;;
               *.deb) cp "$f" "upload/SlobBoy-${GITHUB_REF_NAME}-Linux-amd64.deb" ;;
@@ -114,7 +124,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: installers-${{ matrix.target }}
+          name: installers-${{ runner.os }}
           path: upload/*
 
   release:
