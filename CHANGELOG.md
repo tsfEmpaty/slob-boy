@@ -4,6 +4,12 @@ All notable changes to Slob Boy are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-29
+
+### Changed
+- Slobby is made of characters on the large app icons too; small sizes and the
+  taskbar show a simple mark that stays sharp.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
