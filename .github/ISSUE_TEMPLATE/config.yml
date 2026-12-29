@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Guide
+    url: https://github.com/tsfEmpaty/slob-boy/blob/main/docs/guide.md
+    about: Installation, first launch, features and keyboard shortcuts
+  - name: Security problem
+    url: https://github.com/tsfEmpaty/slob-boy/security/advisories/new
+    about: Report it privately instead of opening an issue

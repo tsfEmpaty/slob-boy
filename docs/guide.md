@@ -16,7 +16,7 @@ Open **[Releases](https://github.com/tsfEmpaty/slob-boy/releases/latest)** and p
 
 ### First launch
 
-The v1.2.1 Windows installer has no publisher signature. The macOS app has
+The Windows installer has no publisher signature. The macOS app has
 an ad hoc signature, without an Apple Developer ID. Your operating system
 may warn you when you open these files. If you cannot verify a download,
 stop and use the [source build](#building-from-source) instead.
@@ -83,6 +83,8 @@ sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev lib
 ```
 
 The command-line syntax is `slob-boy [file] [--style <id>] [--palette <name>] [--screenshot <out.png>]`.
+
+To change the code, see [Contributing](../CONTRIBUTING.md).
 
 ## License
 

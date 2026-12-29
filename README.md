@@ -44,6 +44,18 @@ him and let go. If you poke him too many times, try petting him.
 
 [![Slobby stretches, springs back and splats after a series of clicks](demo/slobby-play.gif)](demo/README.md#meet-slobby)
 
+## Sponsors
+
+Slob Boy is free, and sponsors help keep it that way.
+
+[![Your banner here. Sponsor Slob Boy.](demo/sponsors/banner.svg)](docs/support.md#become-a-sponsor)
+
+<!-- Top sponsors, one line each:
+<a href="https://github.com/NAME"><img src="https://github.com/NAME.png?size=128" width="64" height="64" alt="NAME"></a>
+-->
+
+[Become a sponsor](docs/support.md#become-a-sponsor)
+
 ---
 
-[Installation and first launch](docs/guide.md#download) · [Shortcuts](docs/guide.md#keyboard-shortcuts) · [Build from source](docs/guide.md#building-from-source) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Credits](THIRD_PARTY_NOTICES.md)
+[Installation and first launch](docs/guide.md#download) · [Shortcuts](docs/guide.md#keyboard-shortcuts) · [Build from source](docs/guide.md#building-from-source) · [Contribute](CONTRIBUTING.md) · [Support the project](docs/support.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Credits](THIRD_PARTY_NOTICES.md)

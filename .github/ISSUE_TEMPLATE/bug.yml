@@ -1,0 +1,49 @@
+name: Bug report
+description: Something crashes, looks wrong or doesn't work
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you expected, too. Screenshots and recordings help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Open an image
+        2. Choose Atkinson and set Scale (DPI) to 30
+        3. Export as WebP
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Slob Boy version
+      description: See View → Settings → About.
+      placeholder: 1.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux (.deb)
+        - Linux (AppImage)
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: >-
+        System version, graphics card, the file you opened, or a preset exported from
+        View → Settings → Library. Everything here is public, so leave out private files.
