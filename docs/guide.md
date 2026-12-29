@@ -42,7 +42,7 @@ package asks for your password. You can also postpone the update or skip a versi
 To check right away, open **Settings → About → Check for updates**. To turn the daily
 check off, use **Settings → General → Look for updates**.
 
-Version 1.3.0 and older cannot update themselves, so install the next version by hand.
+Version 1.3.0 and older cannot update themselves, so install 1.4.0 or newer by hand.
 
 ## Features
 
