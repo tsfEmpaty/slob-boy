@@ -110,11 +110,14 @@ impl SlobApp {
                         }
                     });
                     ui.separator();
+                    // the dialog keeps the height it opened with, so the list has to ask for its own
+                    let height = ctx.content_rect().height() * 0.68;
                     egui::ScrollArea::vertical()
-                        .max_height(ctx.content_rect().height() * 0.68)
+                        .max_height(height)
+                        .min_scrolled_height(height)
                         .auto_shrink([false, true])
                         .show(ui, |ui| match tab_val {
-                            SettingsTab::About => self.settings_about(ui),
+                            SettingsTab::About => self.settings_about(ui, ctx),
                             SettingsTab::General => self.settings_general(ui, ctx),
                             SettingsTab::Export => self.settings_export(ui),
                             SettingsTab::Library => self.settings_library(ui),
@@ -567,6 +570,35 @@ impl SlobApp {
                     });
                 });
             }
+            Modal::Star => {
+                egui::Modal::new(id).frame(frame(&t)).show(ctx, |ui| {
+                    ui.set_width(400.0);
+                    close = header(ui, &t, "Enjoying Slob Boy?");
+                    ui.vertical_centered(|ui| {
+                        self.about_mascot.show(ui, &t, vec2(160.0, 130.0), self.settings.animate_mascot, false);
+                    });
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(
+                            "The app is free and open source. A star on GitHub costs nothing, helps other people \
+                             find it and motivates us to build new features.",
+                        )
+                        .color(t.text_dim),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("We only ask once.").size(12.0).color(t.text_faint));
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Star on GitHub").clicked() {
+                            self.open_repo(ctx);
+                            close = true;
+                        }
+                        if ui.button("Not now").clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            }
             Modal::Message { title, body } => {
                 egui::Modal::new(id).frame(frame(&t)).show(ctx, |ui| {
                     ui.set_width(420.0);
@@ -668,7 +700,7 @@ impl SlobApp {
 
     // ------------------------------------------------------------------ settings tabs
 
-    fn settings_about(&mut self, ui: &mut egui::Ui) {
+    fn settings_about(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let t = self.t;
         ui.vertical_centered(|ui| {
             ui.add_space(14.0);
@@ -676,6 +708,21 @@ impl SlobApp {
             ui.add_space(10.0);
             ui.label(RichText::new(APP_NAME).size(22.0).color(t.text).strong());
             ui.label(RichText::new("Retro image and video dithering").color(t.text_dim));
+        });
+        ui.add_space(10.0);
+        widgets::section_title(ui, &t, "Support the project");
+        ui.label(
+            RichText::new("Slob Boy is free and open source. A star on GitHub helps other people find it.")
+                .color(t.text_dim),
+        );
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if ui.button("Source code on GitHub").clicked() {
+                self.open_repo(ctx);
+            }
+            if ui.button("Donate").clicked() {
+                self.open_support(ctx);
+            }
         });
         ui.add_space(10.0);
         egui::Grid::new("about").num_columns(2).spacing([24.0, 8.0]).show(ui, |ui| {

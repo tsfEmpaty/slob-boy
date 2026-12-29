@@ -19,6 +19,9 @@ use std::time::Instant;
 
 pub const APP_NAME: &str = "Slob Boy";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+const REPO_URL: &str = "https://github.com/tsfEmpaty/slob-boy";
+/// A page in the repository, so ways to donate can change without a new release.
+const SUPPORT_URL: &str = "https://github.com/tsfEmpaty/slob-boy/blob/main/docs/support.md";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tab {
@@ -56,6 +59,7 @@ pub enum Modal {
     Ffmpeg { pending: Option<PathBuf> },
     ConfirmClear,
     ConfirmClose,
+    Star,
     Message { title: String, body: String },
     AnimLayer { index: Option<usize>, draft: AnimLayer },
 }
@@ -1084,8 +1088,24 @@ impl SlobApp {
                 self.modal = Some(Modal::Message { title: "Export failed".into(), body: e });
             } else {
                 self.status = format!("Exported {}", out.map(|o| o.display().to_string()).unwrap_or_default());
+                if self.settings.count_export() && self.modal.is_none() {
+                    self.settings.star_asked = true;
+                    self.modal = Some(Modal::Star);
+                }
+                self.settings.save();
             }
         }
+    }
+
+    /// Opens the source code on GitHub, where people can also leave a star.
+    pub fn open_repo(&mut self, ctx: &egui::Context) {
+        self.settings.star_asked = true;
+        self.settings.save();
+        ctx.open_url(egui::OpenUrl::new_tab(REPO_URL));
+    }
+
+    pub fn open_support(&self, ctx: &egui::Context) {
+        ctx.open_url(egui::OpenUrl::new_tab(SUPPORT_URL));
     }
 
     fn handle_drops(&mut self, ctx: &egui::Context) {

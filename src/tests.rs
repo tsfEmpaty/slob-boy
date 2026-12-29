@@ -185,6 +185,19 @@ fn dark_mask_and_transparency() {
 }
 
 #[test]
+fn star_is_asked_for_once() {
+    let mut s = crate::settings::AppSettings::default();
+    assert_eq!([s.count_export(), s.count_export(), s.count_export()], [false, false, true]);
+    s.star_asked = true;
+    let json = serde_json::to_string(&s).unwrap();
+    let mut s: crate::settings::AppSettings = serde_json::from_str(&json).unwrap();
+    assert!(!s.count_export());
+    // settings saved by older versions
+    let old: crate::settings::AppSettings = serde_json::from_str("{}").unwrap();
+    assert!(!old.star_asked && old.exports == 0);
+}
+
+#[test]
 fn hex_colours() {
     use crate::util::parse_hex;
     assert_eq!(parse_hex(" #0a0B0c "), Some([10, 11, 12]));

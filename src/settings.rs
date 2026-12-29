@@ -6,6 +6,9 @@ use crate::util::{config_dir, now_unix};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// Exports a person makes before the app asks for a star, so they know if they like it.
+const EXPORTS_BEFORE_STAR: u32 = 3;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct AppSettings {
@@ -36,6 +39,10 @@ pub struct AppSettings {
     pub hidden_palettes: Vec<String>,
     pub sidebar_collapsed: bool,
     pub animate_mascot: bool,
+    /// Finished exports, counted until the app has asked for a star.
+    pub exports: u32,
+    /// The app asks for a star on GitHub once, or never if its page was opened before.
+    pub star_asked: bool,
 }
 
 impl Default for AppSettings {
@@ -68,6 +75,8 @@ impl Default for AppSettings {
             hidden_palettes: Vec::new(),
             sidebar_collapsed: false,
             animate_mascot: true,
+            exports: 0,
+            star_asked: false,
         }
     }
 }
@@ -90,6 +99,14 @@ impl AppSettings {
         if let Ok(t) = serde_json::to_string_pretty(self) {
             let _ = std::fs::write(settings_path(), t);
         }
+    }
+    /// Counts a finished export; true when it is time to ask for a star.
+    pub fn count_export(&mut self) -> bool {
+        if self.star_asked {
+            return false;
+        }
+        self.exports = self.exports.saturating_add(1);
+        self.exports >= EXPORTS_BEFORE_STAR
     }
     pub fn preview_factor(&self) -> f32 {
         match self.preview_quality.as_str() {
