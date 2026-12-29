@@ -59,6 +59,7 @@ jobs:
 
       - name: Update the installed app on Windows
         if: runner.os == 'Windows'
+        timeout-minutes: 6
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'Slob Boy Test'
@@ -67,7 +68,10 @@ jobs:
           $exe = Join-Path $dir 'slob-boy.exe'
           $version = { (Get-Item $exe -ErrorAction Ignore).VersionInfo.ProductVersion }
           if ((& $version) -notlike '0.0.1*') { throw "Installed $(& $version)" }
-          $app = Start-Process $exe -ArgumentList '--update' -Wait -PassThru
+          # -Wait would also wait for the new version, which stays open
+          $app = Start-Process $exe -ArgumentList '--update' -PassThru
+          $null = $app.Handle # keeps the exit code
+          if (!$app.WaitForExit(120000)) { throw 'The update did not finish' }
           if ($app.ExitCode -ne 0) { throw "Update exited with $($app.ExitCode)" }
           foreach ($i in 1..60) {
             if ((& $version) -like "$env:WANT*" -and (Get-Process slob-boy -ErrorAction Ignore)) { break }
