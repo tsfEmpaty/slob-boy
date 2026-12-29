@@ -1,100 +1,49 @@
-# Slob Boy
+![Slob Boy — Open-source image & video processing studio](demo/cover.svg)
 
-Retro image and video dithering studio for Windows, macOS and Linux.
+[![Play the Slob Boy film in 4K at 60 fps. A ringed planet changes from smooth color to six-color dithering.](demo/film.webp)](https://youtu.be/Jko3VKla9Tg)
 
-Turn photos, GIFs and videos into dithered pixel art with **73 dither styles**
-(error diffusion, ordered, patterned, polygon, glitch and special effects),
-grayscale and CMYK **halftone**, **44 palettes**, palettes generated from your
-own image, and an effects pipeline (adjustments, post processing, tint,
-glow, JPEG glitch, chromatic shift, temporal variation).
+<p align="center">
+  <strong><a href="https://github.com/tsfEmpaty/slob-boy/releases/latest">Download Slob Boy</a></strong>
+  &nbsp; · &nbsp; <a href="demo/README.md">Try the demo</a>
+  <br>
+  Windows &nbsp; / &nbsp; macOS &nbsp; / &nbsp; Linux
+</p>
 
-## Download
+## Draw with dots
 
-Go to **[Releases](../../releases/latest)** and pick the file for your computer:
+Turn a photograph into a two-ink print, a four-color game screen or a
+sunset made of six colors. Start with one of **73 styles** and **44 palettes**,
+or sample colors straight from your image.
 
-| System | File |
-|---|---|
-| Windows 10/11 | `SlobBoy-…-Windows-Setup.exe` |
-| macOS (M1/M2/M3/M4) | `SlobBoy-…-macOS-AppleSilicon.dmg` |
-| macOS (Intel) | `SlobBoy-…-macOS-Intel.dmg` |
-| Ubuntu / Debian | `SlobBoy-…-Linux-amd64.deb` |
-| Any Linux | `SlobBoy-…-Linux-x86_64.AppImage` |
+[![Three Slob Boy prints. A green knot in Bayer Matrix, a flower in Atkinson and a sunset in Floyd-Steinberg.](demo/prints/triptych.webp)](demo/prints/README.md)
 
-**First launch notes** (the app is not code-signed yet):
+[See the prints up close](demo/prints/README.md) · [Browse all styles and palettes](demo/gallery/README.md)
 
-* **Windows:** if SmartScreen appears, click *More info → Run anyway*.
-* **macOS:** open the `.dmg` and drag Slob Boy to *Applications*. The first
-  time you open it, macOS says it cannot verify the app: go to
-  *System Settings → Privacy & Security*, scroll down and click *Open Anyway*.
-  If macOS says the app is damaged, run
-  `xattr -cr "/Applications/Slob Boy.app"` in Terminal instead.
-* **Linux AppImage:** make it executable (`chmod +x SlobBoy-*.AppImage`) and run it.
+## Inside the studio
 
-## Features
+Change the pixel size, shift the color channels and stack glow over a
+glitch. Save the combination as a preset for your next image or a whole
+folder of frames.
 
-* Import JPG, PNG, WebP, BMP, TIFF, animated GIF and video (MP4, MOV, WebM, MKV);
-  drag & drop or paste from the clipboard
-* 73 dither styles with per-style controls, Scale (DPI) and luminance threshold
-* Halftone in grayscale or CMYK with screen angles, dot gain and black mix
-* Palette library, colour editor, colour depth, ordered cycling, palette import
-  (JSON, folder, ZIP) and export, "Source" palettes extracted from the image
-* Effects pipeline with reorder, duplicate, toggle and reset
-* Undo / redo, rotate and flip, zoom and pan, preview quality, live or debounced sliders
-* Export PNG, JPEG, WebP, SVG (two-colour), CMYK screens (SVG per ink),
-  clipboard, animated GIF and MP4 (with the original audio)
-* Batch export, presets, sessions, recent files, favourites and hidden styles
-* Convert a still image into an animation and animate settings over time
-* Five themes (Default, Aero, Hacker, Halloween, Chicago)
+[![Slob Boy with the Stucki preview and a palette sampled from the image](demo/ui/palette.webp)](demo/ui/palette.webp)
 
-Video uses FFmpeg. The app finds an installed FFmpeg, or downloads it for you
-the first time you open a video (Settings → General → Video Engine).
+## In motion
 
-## Keyboard shortcuts
+Animate the scale and hue of a still, then run the clip through a second
+pass of dithering. Export a looping GIF or an MP4 with the original audio.
 
-`Ctrl` is `⌘` on macOS.
+<a href="demo/README.md#animate-a-still"><img width="49%" src="demo/exports/orbit.gif" alt="Scale and hue animation in Synth Dusk"></a>
+<a href="demo/README.md#animate-a-still"><img width="49%" src="demo/exports/handheld.gif" alt="The same animation in Bayer Matrix and Game Handheld"></a>
 
-| Keys | Action |
-|---|---|
-| Ctrl + / | Help |
-| Ctrl + O / Ctrl + E | Import / Export |
-| Ctrl + Z / Ctrl + Y | Undo / Redo |
-| Ctrl + [ / Ctrl + ] | Rotate left / right |
-| Ctrl + Shift + H / J | Flip horizontal / vertical |
-| Ctrl + C / Ctrl + V | Copy result / paste image |
-| Ctrl + T | Light / dark theme |
-| + / - / 0 | Zoom in / out / 100 % |
-| Space, ← → | Play, step frames |
-| F11 | Fullscreen |
+[Make this animation](demo/README.md#animate-a-still) · [Download the Orbit kit](demo/orbit-kit.zip?raw=true)
 
-## Building from source
+## Meet Slobby
 
-Requires Rust (stable).
+The little pile of letters in the corner has a temper. Click him, stretch
+him and let go. If you poke him too many times, try petting him.
 
-```bash
-cargo run --release
-```
+[![Slobby stretches, springs back and splats after a series of clicks](demo/slobby-play.gif)](demo/README.md#meet-slobby)
 
-On Linux install the windowing libraries first:
+---
 
-```bash
-sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libgtk-3-dev
-```
-
-Command-line options: `slob-boy [file] [--style <id>] [--palette <name>] [--screenshot <out.png>]`.
-
-## Making a release
-
-Push a version tag and GitHub Actions builds every installer and publishes
-the release:
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-## License
-
-Slob Boy is free software released under the [MIT License](LICENSE): anyone
-may use, copy, modify and redistribute it, including commercially. See
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the libraries and assets
-it builds on.
+[Installation and first launch](docs/guide.md#download) · [Shortcuts](docs/guide.md#keyboard-shortcuts) · [Build from source](docs/guide.md#building-from-source) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Credits](THIRD_PARTY_NOTICES.md)
