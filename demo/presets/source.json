@@ -1,0 +1,104 @@
+{
+  "name": "Orbit - Local Color",
+  "description": "Stucki · Balanced",
+  "created": 0,
+  "project": {
+    "pipeline": [
+      {
+        "id": "adjustments-1",
+        "label": "Adjustments",
+        "settings": {
+          "type": "Adjustments",
+          "settings": {
+            "enabled": true,
+            "brightness": 100.0,
+            "contrast": 100.0,
+            "saturation": 100.0,
+            "midtones": 50.0,
+            "highlights": 50.0,
+            "blur": 0.0,
+            "denoise": 0.0,
+            "hue": 0.0
+          }
+        }
+      },
+      {
+        "id": "dither-1",
+        "label": "Dither Style",
+        "settings": {
+          "type": "Dither",
+          "settings": {
+            "enabled": true,
+            "category": "error-diffusion",
+            "style": "stucki",
+            "scale": 47.0,
+            "luminance_threshold": 4.0,
+            "controls": {
+              "errorStrength": 100.0,
+              "serpentine": true
+            },
+            "palette_category": "Source",
+            "palette_id": "source-balanced",
+            "colors": [
+              [
+                8,
+                9,
+                33
+              ],
+              [
+                46,
+                44,
+                93
+              ],
+              [
+                72,
+                74,
+                146
+              ],
+              [
+                134,
+                67,
+                98
+              ],
+              [
+                159,
+                105,
+                153
+              ],
+              [
+                216,
+                139,
+                147
+              ],
+              [
+                236,
+                193,
+                166
+              ]
+            ],
+            "color_depth": 7,
+            "ordered_cycling": false,
+            "halftone": {
+              "mode": "grayscale",
+              "cell_size": 10.0,
+              "dot_gain": 0.2,
+              "gray_angle": 45.0,
+              "cyan_angle": 15.0,
+              "magenta_angle": 75.0,
+              "yellow_angle": 0.0,
+              "black_angle": 45.0,
+              "gcr": 1.0,
+              "use_phase_offsets": true,
+              "supersample": 4
+            }
+          }
+        }
+      }
+    ],
+    "transform": {
+      "rotation": 0,
+      "flip_h": false,
+      "flip_v": false
+    }
+  }
+}

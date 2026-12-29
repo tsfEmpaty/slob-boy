@@ -1,0 +1,118 @@
+{
+  "app": "Slob Boy",
+  "version": "1.1.0",
+  "media_path": null,
+  "project": {
+    "pipeline": [
+      {
+        "id": "adjustments-1",
+        "label": "Adjustments",
+        "settings": {
+          "type": "Adjustments",
+          "settings": {
+            "enabled": true,
+            "brightness": 100.0,
+            "contrast": 100.0,
+            "saturation": 100.0,
+            "midtones": 50.0,
+            "highlights": 50.0,
+            "blur": 0.0,
+            "denoise": 0.0,
+            "hue": 0.0
+          }
+        }
+      },
+      {
+        "id": "dither-1",
+        "label": "Dither Style",
+        "settings": {
+          "type": "Dither",
+          "settings": {
+            "enabled": true,
+            "category": "error-diffusion",
+            "style": "floyd-steinberg",
+            "scale": 48.0,
+            "luminance_threshold": 5.0,
+            "controls": {
+              "serpentine": false
+            },
+            "palette_category": "Neon",
+            "palette_id": "neon-synth-dusk",
+            "colors": [
+              [
+                26,
+                16,
+                51
+              ],
+              [
+                61,
+                26,
+                91
+              ],
+              [
+                140,
+                47,
+                140
+              ],
+              [
+                232,
+                70,
+                124
+              ],
+              [
+                255,
+                158,
+                100
+              ],
+              [
+                255,
+                226,
+                154
+              ]
+            ],
+            "color_depth": 6,
+            "ordered_cycling": false,
+            "halftone": {
+              "mode": "grayscale",
+              "cell_size": 10.0,
+              "dot_gain": 0.2,
+              "gray_angle": 45.0,
+              "cyan_angle": 15.0,
+              "magenta_angle": 75.0,
+              "yellow_angle": 0.0,
+              "black_angle": 45.0,
+              "gcr": 1.0,
+              "use_phase_offsets": true,
+              "supersample": 4
+            }
+          }
+        }
+      }
+    ],
+    "transform": {
+      "rotation": 0,
+      "flip_h": false,
+      "flip_v": false
+    }
+  },
+  "animation": {
+    "layers": [
+      {
+        "property": "dither.scale",
+        "start": 0,
+        "end": 71,
+        "from": 34.0,
+        "to": 49.0,
+        "easing": "ease-out"
+      },
+      {
+        "property": "adjustments.hue",
+        "start": 0,
+        "end": 71,
+        "from": 160.0,
+        "to": 0.0,
+        "easing": "ease-out"
+      }
+    ]
+  }
+}

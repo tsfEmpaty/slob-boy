@@ -1,0 +1,191 @@
+{
+  "name": "Orbit - Lost Signal",
+  "description": "Floyd-Steinberg · Neon Arcade",
+  "created": 0,
+  "project": {
+    "pipeline": [
+      {
+        "id": "temporal-variation-1",
+        "label": "Temporal Variation",
+        "settings": {
+          "type": "Temporal",
+          "settings": {
+            "enabled": true,
+            "intensity": 3.0,
+            "speed": 5.0,
+            "pattern": "wave"
+          }
+        }
+      },
+      {
+        "id": "adjustments-1",
+        "label": "Adjustments",
+        "settings": {
+          "type": "Adjustments",
+          "settings": {
+            "enabled": true,
+            "brightness": 100.0,
+            "contrast": 115.0,
+            "saturation": 100.0,
+            "midtones": 50.0,
+            "highlights": 50.0,
+            "blur": 0.0,
+            "denoise": 0.0,
+            "hue": 0.0
+          }
+        }
+      },
+      {
+        "id": "dither-1",
+        "label": "Dither Style",
+        "settings": {
+          "type": "Dither",
+          "settings": {
+            "enabled": true,
+            "category": "error-diffusion",
+            "style": "floyd-steinberg",
+            "scale": 48.0,
+            "luminance_threshold": 5.0,
+            "controls": {
+              "serpentine": false
+            },
+            "palette_category": "Neon",
+            "palette_id": "neon-neon-arcade",
+            "colors": [
+              [
+                11,
+                11,
+                26
+              ],
+              [
+                42,
+                10,
+                74
+              ],
+              [
+                255,
+                42,
+                109
+              ],
+              [
+                5,
+                217,
+                232
+              ],
+              [
+                255,
+                211,
+                25
+              ],
+              [
+                209,
+                247,
+                255
+              ]
+            ],
+            "color_depth": 6,
+            "ordered_cycling": false,
+            "halftone": {
+              "mode": "grayscale",
+              "cell_size": 10.0,
+              "dot_gain": 0.2,
+              "gray_angle": 45.0,
+              "cyan_angle": 15.0,
+              "magenta_angle": 75.0,
+              "yellow_angle": 0.0,
+              "black_angle": 45.0,
+              "gcr": 1.0,
+              "use_phase_offsets": true,
+              "supersample": 4
+            }
+          }
+        }
+      },
+      {
+        "id": "post-processing-1",
+        "label": "Post Processing",
+        "settings": {
+          "type": "PostProcessing",
+          "settings": {
+            "enabled": true,
+            "invert": false,
+            "sharpen": 0.0,
+            "blur": 0.0,
+            "hue": 12.0
+          }
+        }
+      },
+      {
+        "id": "tint-1",
+        "label": "Tint",
+        "settings": {
+          "type": "Tint",
+          "settings": {
+            "enabled": true,
+            "color": [
+              75,
+              32,
+              152
+            ],
+            "blend_mode": "screen",
+            "opacity": 15.0
+          }
+        }
+      },
+      {
+        "id": "chromatic-effects-1",
+        "label": "Chromatic",
+        "settings": {
+          "type": "Chromatic",
+          "settings": {
+            "enabled": true,
+            "max_displace": 8.0,
+            "red": 92.0,
+            "green": 50.0,
+            "blue": 12.0
+          }
+        }
+      },
+      {
+        "id": "jpeg-glitch-1",
+        "label": "JPEG Glitch",
+        "settings": {
+          "type": "JpegGlitch",
+          "settings": {
+            "enabled": true,
+            "block_shift": 9.0,
+            "channel_swap": 6.0,
+            "scanline_offset": 12.0,
+            "block_scramble": 0.0,
+            "interlace_corruption": 0.0
+          }
+        }
+      },
+      {
+        "id": "epsilon-glow-1",
+        "label": "Epsilon Glow",
+        "settings": {
+          "type": "EpsilonGlow",
+          "settings": {
+            "enabled": true,
+            "threshold": 60.0,
+            "threshold_smoothing": 25.0,
+            "radius": 14.0,
+            "radius_compensation": true,
+            "intensity": 180.0,
+            "aspect_ratio": 100.0,
+            "direction": 0.0,
+            "falloff": 10.0,
+            "epsilon": 50.0,
+            "distance_scale": 150.0
+          }
+        }
+      }
+    ],
+    "transform": {
+      "rotation": 0,
+      "flip_h": false,
+      "flip_v": false
+    }
+  }
+}

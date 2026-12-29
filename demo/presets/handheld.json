@@ -1,0 +1,88 @@
+{
+  "name": "Orbit - Pocket Planet",
+  "description": "Bayer Matrix · Game Handheld",
+  "created": 0,
+  "project": {
+    "pipeline": [
+      {
+        "id": "adjustments-1",
+        "label": "Adjustments",
+        "settings": {
+          "type": "Adjustments",
+          "settings": {
+            "enabled": true,
+            "brightness": 100.0,
+            "contrast": 100.0,
+            "saturation": 100.0,
+            "midtones": 50.0,
+            "highlights": 50.0,
+            "blur": 0.0,
+            "denoise": 0.0,
+            "hue": 0.0
+          }
+        }
+      },
+      {
+        "id": "dither-1",
+        "label": "Dither Style",
+        "settings": {
+          "type": "Dither",
+          "settings": {
+            "enabled": true,
+            "category": "ordered",
+            "style": "bayer-matrix",
+            "scale": 48.0,
+            "luminance_threshold": 84.0,
+            "controls": {
+              "matrixSize": "4x4"
+            },
+            "palette_category": "Retro Hardware",
+            "palette_id": "retro-hardware-game-handheld",
+            "colors": [
+              [
+                8,
+                24,
+                32
+              ],
+              [
+                52,
+                104,
+                86
+              ],
+              [
+                136,
+                192,
+                112
+              ],
+              [
+                224,
+                248,
+                208
+              ]
+            ],
+            "color_depth": 4,
+            "ordered_cycling": false,
+            "halftone": {
+              "mode": "grayscale",
+              "cell_size": 10.0,
+              "dot_gain": 0.2,
+              "gray_angle": 45.0,
+              "cyan_angle": 15.0,
+              "magenta_angle": 75.0,
+              "yellow_angle": 0.0,
+              "black_angle": 45.0,
+              "gcr": 1.0,
+              "use_phase_offsets": true,
+              "supersample": 4
+            }
+          }
+        }
+      }
+    ],
+    "transform": {
+      "rotation": 0,
+      "flip_h": false,
+      "flip_v": false
+    }
+  }
+}
