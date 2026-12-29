@@ -22,6 +22,16 @@ identifies the repository and workflow that produced a file. Windows
 and macOS use separate publisher signatures. Attestations and signing
 changes apply to future builds only.
 
+## itch.io
+
+After every release, `itch.yml` replaces the installers on
+[itch.io](https://empaty.itch.io/slob-boy) with the new ones. It needs the secret
+`BUTLER_API_KEY`, an itch.io API key. To send a release again, run:
+
+```sh
+gh workflow run itch.yml -f tag=v1.4.0
+```
+
 ## Publisher signing
 
 Both providers are optional. Configure them in **Settings → Secrets and

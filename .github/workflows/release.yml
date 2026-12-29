@@ -193,3 +193,11 @@ jobs:
           files: installers/*
           body_path: release-notes.md
           fail_on_unmatched_files: true
+
+  itch:
+    needs: release
+    uses: ./.github/workflows/itch.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}

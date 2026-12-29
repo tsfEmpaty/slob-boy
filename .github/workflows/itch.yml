@@ -1,0 +1,62 @@
+name: Publish to itch.io
+
+# Puts the installers of a GitHub release on https://empaty.itch.io/slob-boy.
+# Runs after every release; by hand it can send one again.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      BUTLER_API_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to publish, like v1.4.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: itch
+
+jobs:
+  itch:
+    name: Upload installers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Download the published installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir installers
+          cd installers
+          sha256sum --check --strict SHA256SUMS
+
+      - name: Install butler
+        run: |
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/15.32.0/archive/default
+          echo '2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5  butler.zip' | sha256sum --check --strict
+          unzip -q butler.zip -d butler
+          chmod +x butler/butler
+
+      # A channel is one download on the page: a new version replaces the old one.
+      - name: Upload to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          push() {
+            butler/butler push "installers/SlobBoy-$TAG-$1" "empaty/slob-boy:$2" --userversion "${TAG#v}" --if-changed
+          }
+          push Windows-Setup.exe windows
+          push macOS-AppleSilicon.dmg mac-apple-silicon
+          push macOS-Intel.dmg mac-intel
+          push Linux-x86_64.AppImage linux-appimage
+          push Linux-amd64.deb linux-deb
+          butler/butler status empaty/slob-boy
