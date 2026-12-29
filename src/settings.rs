@@ -43,6 +43,12 @@ pub struct AppSettings {
     pub exports: u32,
     /// The app asks for a star on GitHub once, or never if its page was opened before.
     pub star_asked: bool,
+    /// Look for a new version when the app starts, at most once a day.
+    pub check_updates: bool,
+    /// When GitHub last answered, in Unix seconds.
+    pub updates_checked: u64,
+    /// A version the person does not want to hear about again.
+    pub skipped_version: String,
 }
 
 impl Default for AppSettings {
@@ -77,6 +83,9 @@ impl Default for AppSettings {
             animate_mascot: true,
             exports: 0,
             star_asked: false,
+            check_updates: true,
+            updates_checked: 0,
+            skipped_version: String::new(),
         }
     }
 }
@@ -107,6 +116,10 @@ impl AppSettings {
         }
         self.exports = self.exports.saturating_add(1);
         self.exports >= EXPORTS_BEFORE_STAR
+    }
+    pub fn update_check_due(&self, now: u64) -> bool {
+        // a clock that was set back must not stop the checks
+        self.check_updates && now.abs_diff(self.updates_checked) >= crate::update::CHECK_EVERY
     }
     pub fn preview_factor(&self) -> f32 {
         match self.preview_quality.as_str() {

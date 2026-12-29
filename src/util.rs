@@ -1,5 +1,6 @@
 //! Small shared helpers: deterministic random numbers, colour conversions, paths.
 
+use std::io::Read;
 use std::path::PathBuf;
 
 /// Deterministic xorshift-style generator so a style always renders the same way.
@@ -69,6 +70,29 @@ pub fn data_dir() -> PathBuf {
     let d = base.join("Slob Boy");
     let _ = std::fs::create_dir_all(&d);
     d
+}
+
+/// Downloads a file, telling how many bytes of how many have arrived.
+pub fn fetch(url: &str, mut progress: impl FnMut(u64, u64)) -> Result<Vec<u8>, String> {
+    let resp = ureq::get(url).call().map_err(|e| format!("Download failed: {e}"))?;
+    let total = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    let mut body = resp.into_body();
+    let mut reader = body.with_config().limit(u64::MAX).reader();
+    let mut data = Vec::with_capacity(total as usize);
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = reader.read(&mut buf).map_err(|e| format!("Download interrupted: {e}"))?;
+        if n == 0 {
+            return Ok(data);
+        }
+        data.extend_from_slice(&buf[..n]);
+        progress(data.len() as u64, total);
+    }
 }
 
 pub fn file_stem(p: &std::path::Path) -> String {

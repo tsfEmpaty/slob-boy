@@ -32,6 +32,18 @@ for details on signing and testing packages.
 - **Debian or Ubuntu** — Install the `.deb` with the system package manager.
 - **AppImage** — Make the file executable in its properties before opening it.
 
+### Updates
+
+Once a day, when it starts, the app asks GitHub if there is a new version. If there
+is one, choose **Update and restart**. The app downloads the file for your system,
+compares its SHA-256 digest with the one on GitHub and replaces itself. The `.deb`
+package asks for your password. You can also postpone the update or skip a version.
+
+To check right away, open **Settings → About → Check for updates**. To turn the daily
+check off, use **Settings → General → Look for updates**.
+
+Version 1.3.0 and older cannot update themselves, so install the next version by hand.
+
 ## Features
 
 * Import JPG, PNG, WebP, BMP, TIFF, animated GIF and video (MP4, MOV, WebM, MKV);

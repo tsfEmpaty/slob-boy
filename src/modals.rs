@@ -3,6 +3,7 @@
 use crate::app::{BatchState, Modal, SettingsTab, SlobApp, APP_NAME, VERSION};
 use crate::pipeline::Kind;
 use crate::theme::{Theme, THEMES};
+use crate::update::State;
 use crate::widgets::{self, Icon};
 use eframe::egui::{self, vec2, Align, CornerRadius, Layout, Margin, RichText, Sense, Stroke, StrokeKind};
 
@@ -599,6 +600,105 @@ impl SlobApp {
                     });
                 });
             }
+            Modal::Update => {
+                let state = self.update.lock().unwrap().clone();
+                let response = egui::Modal::new(id).frame(frame(&t)).show(ctx, |ui| {
+                    ui.set_width(420.0);
+                    let title = match &state {
+                        State::Available(_) => "Update available",
+                        _ => "Updates",
+                    };
+                    close = header(ui, &t, title);
+                    match &state {
+                        State::Idle | State::Checking => {
+                            ui.horizontal(|ui| {
+                                ui.add(egui::Spinner::new());
+                                ui.label(RichText::new("Looking for a new version").color(t.text_dim));
+                            });
+                        }
+                        State::Current => {
+                            ui.label(
+                                RichText::new(format!("{APP_NAME} {VERSION} is the newest version.")).color(t.text_dim),
+                            );
+                        }
+                        State::CheckFailed(e) => {
+                            ui.colored_label(t.danger, e);
+                        }
+                        State::Available(r) => {
+                            ui.label(
+                                RichText::new(format!("{APP_NAME} {} is out. You have {VERSION}.", r.version))
+                                    .color(t.text),
+                            );
+                            ui.add_space(8.0);
+                            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                                ui.label(RichText::new(&r.notes).color(t.text_dim));
+                            });
+                            ui.add_space(8.0);
+                            let hint = if !r.installs_itself() {
+                                "This copy cannot update itself. Download the new version from its page."
+                            } else if self.has_media() {
+                                "The app will close and open again. Save your work first."
+                            } else {
+                                "The app will close and open again."
+                            };
+                            ui.label(RichText::new(hint).size(12.0).color(t.text_faint));
+                        }
+                        State::Downloading { received, total } => {
+                            let part = if *total > 0 { *received as f32 / *total as f32 } else { 0.0 };
+                            ui.add(egui::ProgressBar::new(part).show_percentage());
+                            let text = if *total > 0 && received == total {
+                                "Installing"
+                            } else {
+                                "Downloading. The app will close and open again."
+                            };
+                            ui.label(RichText::new(text).size(12.0).color(t.text_faint));
+                        }
+                        State::InstallFailed(_, e) => {
+                            ui.colored_label(t.danger, format!("The update was not installed. {e}"));
+                        }
+                        State::Restart => {
+                            ui.label(RichText::new("Starting the new version").color(t.text_dim));
+                        }
+                    }
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| match &state {
+                        State::Available(r) | State::InstallFailed(r, _) => {
+                            let retry = matches!(state, State::InstallFailed(..));
+                            if r.installs_itself() {
+                                let label = if retry { "Try again" } else { "Update and restart" };
+                                let free = self.task.is_none();
+                                if ui.add_enabled(free, egui::Button::new(label)).clicked() {
+                                    self.settings.save();
+                                    crate::update::install(&self.update, ctx, r.clone());
+                                }
+                            }
+                            if ui.button("Open its page").clicked() {
+                                ctx.open_url(egui::OpenUrl::new_tab(r.page()));
+                            }
+                            if ui.button("Later").clicked() {
+                                close = true;
+                            }
+                            if !retry && ui.button("Skip this version").clicked() {
+                                self.settings.skipped_version = r.version.clone();
+                                self.settings.save();
+                                close = true;
+                            }
+                        }
+                        State::CheckFailed(_) => {
+                            if ui.button("Try again").clicked() {
+                                crate::update::check(&self.update, ctx);
+                            }
+                            if ui.button("Close").clicked() {
+                                close = true;
+                            }
+                        }
+                        State::Current => close |= ui.button("OK").clicked(),
+                        _ => {}
+                    });
+                });
+                // an update that has started is not left without its window
+                close = (close || response.should_close()) && !self.is_updating();
+            }
             Modal::Message { title, body } => {
                 egui::Modal::new(id).frame(frame(&t)).show(ctx, |ui| {
                     ui.set_width(420.0);
@@ -727,7 +827,12 @@ impl SlobApp {
         ui.add_space(10.0);
         egui::Grid::new("about").num_columns(2).spacing([24.0, 8.0]).show(ui, |ui| {
             ui.label(RichText::new("Version").color(t.text_faint));
-            ui.label(VERSION);
+            ui.horizontal(|ui| {
+                ui.label(VERSION);
+                if ui.button("Check for updates").clicked() {
+                    self.check_updates(ctx);
+                }
+            });
             ui.end_row();
             ui.label(RichText::new("Dither styles").color(t.text_faint));
             ui.label(format!("{}", crate::algorithms::ALGOS.len()));
@@ -945,6 +1050,15 @@ impl SlobApp {
             "Warn before closing",
             &mut self.settings.confirm_on_close,
             "Warn before closing with unsaved work",
+        );
+
+        widgets::section_title(ui, &t, "Updates");
+        widgets::toggle_row(
+            ui,
+            &t,
+            "Look for updates",
+            &mut self.settings.check_updates,
+            "Ask GitHub once a day, when the app starts, if there is a new version",
         );
 
         widgets::section_title(ui, &t, "Reset Settings");

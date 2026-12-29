@@ -19,6 +19,7 @@ mod settings;
 mod theme;
 mod timeline;
 mod ui;
+mod update;
 mod util;
 mod video;
 mod widgets;
@@ -76,6 +77,13 @@ fn centre_window(cc: &eframe::CreationContext) {
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--update") {
+        if let Err(e) = update::run_from_command_line() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let mut screenshot: Option<PathBuf> = None;
     let mut open: Option<PathBuf> = None;
     let mut style: Option<String> = None;

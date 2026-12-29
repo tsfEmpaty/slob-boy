@@ -16,6 +16,7 @@ All dependencies are listed in `Cargo.toml` / `Cargo.lock`. The main ones:
 | arboard | MIT OR Apache-2.0 |
 | serde, serde_json | MIT OR Apache-2.0 |
 | ureq | MIT OR Apache-2.0 |
+| sha2 | MIT OR Apache-2.0 |
 | zip | MIT |
 | tar | MIT OR Apache-2.0 |
 | lzma-rs | MIT |

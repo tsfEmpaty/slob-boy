@@ -7,6 +7,7 @@ use crate::pipeline::{self, EffectSettings, Kind, Project};
 use crate::settings::{self, AppSettings, Preset, Session};
 use crate::theme::{self, Theme};
 use crate::timeline::{AnimLayer, Timeline};
+use crate::update;
 use crate::video::{self, DownloadState, FrameStream};
 use crate::worker::{Source, Worker};
 use eframe::egui::{self, TextureHandle, TextureOptions};
@@ -19,7 +20,7 @@ use std::time::Instant;
 
 pub const APP_NAME: &str = "Slob Boy";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const REPO_URL: &str = "https://github.com/tsfEmpaty/slob-boy";
+pub const REPO_URL: &str = "https://github.com/tsfEmpaty/slob-boy";
 /// A page in the repository, so ways to donate can change without a new release.
 const SUPPORT_URL: &str = "https://github.com/tsfEmpaty/slob-boy/blob/main/docs/support.md";
 
@@ -60,6 +61,7 @@ pub enum Modal {
     ConfirmClear,
     ConfirmClose,
     Star,
+    Update,
     Message { title: String, body: String },
     AnimLayer { index: Option<usize>, draft: AnimLayer },
 }
@@ -148,6 +150,9 @@ pub struct SlobApp {
     // ffmpeg
     pub ffmpeg: Option<PathBuf>,
     pub dl: Arc<Mutex<DownloadState>>,
+    pub update: update::Shared,
+    /// A new version was found that the person has not heard about.
+    update_news: bool,
     // tasks
     pub task: Option<Task>,
     // Slobby in the panel, his twin in About, and what the first one saw last
@@ -170,6 +175,13 @@ impl SlobApp {
         let project = Project::default();
         let timeline = Timeline::default();
         let ffmpeg = if screenshot.is_some() { None } else { video::find_ffmpeg() };
+        let update = update::Shared::default();
+        if screenshot.is_none() {
+            update::clean();
+            if settings.update_check_due(crate::util::now_unix()) {
+                update::check(&update, &cc.egui_ctx);
+            }
+        }
         SlobApp {
             t,
             panel_open: !settings.sidebar_collapsed || screenshot.is_some(),
@@ -209,6 +221,8 @@ impl SlobApp {
             current_raw: None,
             ffmpeg,
             dl: Arc::new(Mutex::new(DownloadState::default())),
+            update,
+            update_news: false,
             task: None,
             mascot: Mascot::new(),
             about_mascot: Mascot::new(),
@@ -1108,6 +1122,38 @@ impl SlobApp {
         ctx.open_url(egui::OpenUrl::new_tab(SUPPORT_URL));
     }
 
+    /// Tells about a new version when nothing else is going on, and restarts after an update.
+    fn handle_update(&mut self, ctx: &egui::Context) {
+        let state = self.update.lock().unwrap().clone();
+        let answered = matches!(state, update::State::Current | update::State::Available(_));
+        if answered && self.settings.update_check_due(crate::util::now_unix()) {
+            self.settings.updates_checked = crate::util::now_unix();
+            self.settings.save();
+            if let update::State::Available(r) = &state {
+                // a check by hand already shows its answer
+                let shown = matches!(self.modal, Some(Modal::Update));
+                self.update_news = !shown && r.version != self.settings.skipped_version;
+            }
+        }
+        if self.update_news && self.modal.is_none() && self.task.is_none() && !self.playing {
+            self.update_news = false;
+            self.modal = Some(Modal::Update);
+        }
+        if state == update::State::Restart {
+            self.confirm_close(ctx);
+        }
+    }
+
+    /// The new version is on its way: its window stays until the restart.
+    pub fn is_updating(&self) -> bool {
+        matches!(*self.update.lock().unwrap(), update::State::Downloading { .. } | update::State::Restart)
+    }
+
+    pub fn check_updates(&mut self, ctx: &egui::Context) {
+        update::check(&self.update, ctx);
+        self.modal = Some(Modal::Update);
+    }
+
     fn handle_drops(&mut self, ctx: &egui::Context) {
         let files: Vec<PathBuf> = ctx.input(|i| {
             i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect()
@@ -1199,6 +1245,7 @@ impl SlobApp {
         self.handle_close(ctx);
         self.handle_drops(ctx);
         self.handle_tasks();
+        self.handle_update(ctx);
         let pointer_down = ctx.input(|i| i.pointer.any_down());
         self.drive_playback(ctx);
         self.drive_render(ctx, pointer_down);

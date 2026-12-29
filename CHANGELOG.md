@@ -4,6 +4,13 @@ All notable changes to Slob Boy are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- The app looks for a new version on GitHub once a day and offers to install it
+  and restart. Settings → General → Look for updates turns this off, and
+  Settings → About → Check for updates looks right away.
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

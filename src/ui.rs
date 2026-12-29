@@ -31,7 +31,7 @@ impl SlobApp {
     // ------------------------------------------------------------------ shortcuts
 
     pub fn shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.input(|i| i.key_pressed(Key::Escape)) && self.modal.is_some() {
+        if ctx.input(|i| i.key_pressed(Key::Escape)) && self.modal.is_some() && !self.is_updating() {
             self.modal = None;
             return;
         }

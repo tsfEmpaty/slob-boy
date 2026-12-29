@@ -198,6 +198,17 @@ fn star_is_asked_for_once() {
 }
 
 #[test]
+fn updates_are_looked_for_once_a_day() {
+    let day = crate::update::CHECK_EVERY;
+    let mut s: crate::settings::AppSettings = serde_json::from_str("{}").unwrap();
+    assert!(s.update_check_due(day * 9));
+    s.updates_checked = day * 9;
+    assert!(!s.update_check_due(day * 10 - 1) && s.update_check_due(day * 10));
+    s.check_updates = false;
+    assert!(!s.update_check_due(day * 99));
+}
+
+#[test]
 fn hex_colours() {
     use crate::util::parse_hex;
     assert_eq!(parse_hex(" #0a0B0c "), Some([10, 11, 12]));

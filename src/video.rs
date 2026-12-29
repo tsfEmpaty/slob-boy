@@ -1,7 +1,7 @@
 //! Video support through FFmpeg (the "video engine"): finding or downloading
 //! it, probing files, reading frames, and encoding MP4 files.
 
-use crate::util::data_dir;
+use crate::util::{data_dir, fetch};
 use image::RgbaImage;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -102,27 +102,11 @@ pub fn start_download(state: Arc<Mutex<DownloadState>>, ctx: eframe::egui::Conte
 fn download(state: &Arc<Mutex<DownloadState>>, ctx: &eframe::egui::Context) -> Result<(), String> {
     let url = download_url()
         .ok_or("No FFmpeg download is available for this system. Install FFmpeg with your package manager.")?;
-    let resp = ureq::get(url).call().map_err(|e| format!("Download failed: {e}"))?;
-    let total = resp
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(0);
-    state.lock().unwrap().total = total;
-    let mut body = resp.into_body();
-    let mut reader = body.with_config().limit(u64::MAX).reader();
-    let mut data = Vec::with_capacity(total as usize);
-    let mut buf = vec![0u8; 1 << 16];
-    loop {
-        let n = reader.read(&mut buf).map_err(|e| format!("Download interrupted: {e}"))?;
-        if n == 0 {
-            break;
-        }
-        data.extend_from_slice(&buf[..n]);
-        state.lock().unwrap().received = data.len() as u64;
+    let data = fetch(url, |received, total| {
+        let mut s = state.lock().unwrap();
+        (s.received, s.total) = (received, total);
         ctx.request_repaint();
-    }
+    })?;
     let dest = managed_path();
     std::fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
     let want = exe_name();
