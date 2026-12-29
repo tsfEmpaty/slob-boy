@@ -1,0 +1,115 @@
+name: Check updates
+
+# Installs this code as version 0.0.1, lets it update itself to the latest
+# release and checks what is installed afterwards.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [src/update.rs, .github/workflows/check-updates.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Update ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, formats: nsis }
+          - { name: macOS, os: macos-latest, formats: app }
+          - { name: Linux, os: ubuntu-22.04, formats: "deb,appimage" }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libgl1-mesa-dev libfuse2 \
+            libgtk-3-dev cmake policykit-1
+          tools="$HOME/.cache/.cargo-packager/AppImage"
+          mkdir -p "$tools"
+          curl -fsSL -o "$tools/AppRun-x86_64" https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          chmod 755 "$tools/AppRun-x86_64"
+
+      - name: Build and package version 0.0.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          perl -0pi -e 's/^version = "[^"]+"/version = "0.0.1"/m' Cargo.toml
+          cargo build --release
+          cargo install cargo-packager --locked
+          cargo packager --release --formats ${{ matrix.formats }} --out-dir dist
+          ls -la dist
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "WANT=${tag#v}" >> "$GITHUB_ENV"
+
+      - name: Update the installed app on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'Slob Boy Test'
+          $setup = Get-ChildItem dist -Filter *.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/S /D=$dir" -Wait
+          $exe = Join-Path $dir 'slob-boy.exe'
+          $version = { (Get-Item $exe -ErrorAction Ignore).VersionInfo.ProductVersion }
+          if ((& $version) -notlike '0.0.1*') { throw "Installed $(& $version)" }
+          $app = Start-Process $exe -ArgumentList '--update' -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "Update exited with $($app.ExitCode)" }
+          foreach ($i in 1..60) {
+            if ((& $version) -like "$env:WANT*" -and (Get-Process slob-boy -ErrorAction Ignore)) { break }
+            Start-Sleep 1
+          }
+          Write-Output "Installed $(& $version)"
+          if ((& $version) -notlike "$env:WANT*") { throw 'The app was not updated' }
+          if (!(Get-Process slob-boy -ErrorAction Ignore)) { throw 'The new version did not start' }
+
+      - name: Update the installed app on macOS
+        if: runner.os == 'macOS'
+        run: |
+          app="$RUNNER_TEMP/Slob Boy.app"
+          ditto "$(find dist -maxdepth 1 -name '*.app' -print -quit)" "$app"
+          codesign --force --deep --sign - "$app"
+          version() { plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"; }
+          [[ "$(version)" == 0.0.1 ]]
+          "$app/Contents/MacOS/slob-boy" --update
+          echo "Installed $(version)"
+          [[ "$(version)" == "$WANT" ]]
+          codesign --verify --deep --strict "$app"
+          [[ ! -e "$RUNNER_TEMP/Slob Boy.old" && ! -e "$RUNNER_TEMP/Slob Boy.new" ]]
+          for i in {1..30}; do pgrep -x slob-boy && exit 0; sleep 1; done
+          echo 'The new version did not start'; exit 1
+
+      - name: Update the installed apps on Linux
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="$RUNNER_TEMP/Slob Boy.AppImage"
+          cp dist/*.AppImage "$image"
+          chmod 755 "$image"
+          "$image" --update
+          want=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | select(.name | endswith(".AppImage")) | .digest')
+          [[ "sha256:$(sha256sum < "$image" | cut -d' ' -f1)" == "$want" && -x "$image" ]]
+          echo 'The AppImage is updated'
+
+          sudo apt-get install -y ./dist/*.deb
+          version() { dpkg-query -W -f '${Version}' slob-boy; }
+          [[ "$(version)" == 0.0.1* ]]
+          sudo /usr/bin/slob-boy --update
+          echo "Installed $(version)"
+          [[ "$(version)" == "$WANT"* ]]
