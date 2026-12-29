@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -88,22 +88,19 @@ jobs:
             cargo packager --release --target "$target" --formats ${{ matrix.formats }} --out-dir "dist/$target"
           done
 
-      # Without an Apple Developer ID the app is signed ad hoc: macOS then offers
-      # "Open Anyway" instead of reporting the download as damaged.
-      - name: Sign the app and build the disk image (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          for target in ${TARGETS//,/ }; do
-            out="dist/$target"
-            app=$(find "$out" -maxdepth 1 -name '*.app' -print -quit)
-            lipo -archs "$app/Contents/MacOS/"*
-            codesign --force --deep --sign - "$app"
-            codesign --verify --deep --strict --verbose=2 "$app"
-            stage=$(mktemp -d)
-            cp -R "$app" "$stage/"
-            ln -s /Applications "$stage/Applications"
-            hdiutil create -volname "Slob Boy" -srcfolder "$stage" -ov -format UDZO "$out/Slob Boy.dmg"
-          done
+      - name: Build ad hoc disk images
+        if: runner.os == 'macOS' && (github.ref_type != 'tag' || vars.MACOS_SIGNING != 'true')
+        run: bash .github/scripts/package-mac.sh adhoc
+
+      - name: Sign and notarize both disk images
+        if: runner.os == 'macOS' && github.ref_type == 'tag' && vars.MACOS_SIGNING == 'true'
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: bash .github/scripts/package-mac.sh developer-id
 
       - name: Name files by platform
         run: |
@@ -129,16 +126,70 @@ jobs:
 
   release:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.WINDOWS_SIGNING == 'true' && 'windows-latest' || 'ubuntu-latest' }}
     if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
+          pattern: installers-*
           path: installers
           merge-multiple: true
+
+      - name: Sign in to Azure using OIDC
+        if: vars.WINDOWS_SIGNING == 'true'
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign the Windows installer
+        if: vars.WINDOWS_SIGNING == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\installers
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify Authenticode and timestamp
+        if: vars.WINDOWS_SIGNING == 'true'
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature -LiteralPath "installers/SlobBoy-$env:GITHUB_REF_NAME-Windows-Setup.exe"
+          if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate) {
+            throw "Missing, invalid or untimestamped Authenticode signature"
+          }
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Prepare release notes and SHA-256 checksums
+        shell: bash
+        run: python .github/scripts/release-notes.py "$GITHUB_REF_NAME" installers
+
+      - name: Attest the published files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: installers/*
+          create-storage-record: false
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           name: Slob Boy ${{ github.ref_name }}
           files: installers/*
-          generate_release_notes: true
+          body_path: release-notes.md
+          fail_on_unmatched_files: true
