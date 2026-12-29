@@ -1,0 +1,131 @@
+name: Check published installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        default: v1.2.1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  first-launch:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            file: Windows-Setup.exe
+          - os: macos-15
+            file: macOS-AppleSilicon.dmg
+          - os: macos-15-intel
+            file: macOS-Intel.dmg
+          - os: ubuntu-24.04
+            file: Linux-amd64.deb
+          - os: ubuntu-24.04
+            file: Linux-x86_64.AppImage
+    runs-on: ${{ matrix.os }}
+    name: Launch ${{ matrix.file }}
+    timeout-minutes: 12
+    env:
+      TAG: ${{ inputs.tag }}
+      SUFFIX: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download the published package and check its digest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          name="SlobBoy-$TAG-$SUFFIX"
+          gh release download "$TAG" --pattern "$name"
+          sha=$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name==\"$name\") | .digest")
+          [[ "$sha" == sha256:* ]]
+          python - "$name" "$sha" <<'PY'
+          import hashlib, pathlib, sys
+          digest = hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest()
+          if sys.argv[2] != "sha256:" + digest:
+              sys.exit("Release digest mismatch")
+          PY
+
+      - name: Install and run the packaged app on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Resolve-Path "SlobBoy-$env:TAG-$env:SUFFIX"
+          $dir = Join-Path $env:RUNNER_TEMP 'SlobBoyTest'
+          $signature = Get-AuthenticodeSignature $setup
+          Write-Output "Authenticode $($signature.Status)"
+          if ($signature.Status -notin 'Valid','NotSigned') { throw 'Invalid signature' }
+          $installer = Start-Process $setup -ArgumentList "/S /D=$dir" -PassThru -Wait
+          if ($installer.ExitCode -ne 0) { throw "Setup exited with $($installer.ExitCode)" }
+          $exe = Get-ChildItem $dir -Recurse -Filter 'slob-boy.exe' | Select-Object -First 1
+          if (!$exe) { throw 'The installed executable is missing' }
+          $app = Start-Process $exe.FullName -ArgumentList 'demo/orbit.png --screenshot launch.png' -WorkingDirectory $PWD -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "App exited with $($app.ExitCode)" }
+
+      - name: Mount, copy and launch the app on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/disk"
+          mkdir -p "$mount"
+          dmg="SlobBoy-$TAG-$SUFFIX"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$RUNNER_TEMP/Slob Boy.app"
+          ditto "$mount/Slob Boy.app" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=2 "$app"
+          binary="$app/Contents/MacOS/slob-boy"
+          lipo "$binary" -verify_arch "$(uname -m)"
+          "$binary" "$PWD/demo/orbit.png" --screenshot "$PWD/launch.png"
+
+      - name: Run the packaged app under a virtual display on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libegl1 libgl1-mesa-dri mesa-vulkan-drivers libxkbcommon-x11-0
+          file="SlobBoy-$TAG-$SUFFIX"
+          if [[ "$file" == *.deb ]]; then
+            sudo apt-get install -y "./$file"
+            app=(/usr/bin/slob-boy)
+          else
+            chmod +x "$file"
+            app=("./$file" --appimage-extract-and-run)
+          fi
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 90s xvfb-run -a -s "-screen 0 1600x1050x24" \
+            "${app[@]}" "$PWD/demo/orbit.png" --screenshot "$PWD/launch.png"
+
+      - name: Check the screenshot
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, struct
+          image = pathlib.Path("launch.png").read_bytes()
+          assert image.startswith(b"\x89PNG\r\n\x1a\n")
+          width, height = struct.unpack(">II", image[16:24])
+          assert width >= 640 and height >= 360 and len(image) > 20000
+          print(width, height, len(image))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launch-${{ matrix.file }}
+          path: launch.png
+          if-no-files-found: error
